@@ -73,11 +73,14 @@ def _shifts(n, drift):
              0.6 * drift * (i / max(n - 1, 1) - 0.5) + 0.29 * np.cos(5 * i)) for i in range(n)]
 
 
-def _project(tmp_path, name, *, n=12, drift=14.0, hot=True, folder=None, panel_px=0.0):
+def _project(tmp_path, name, *, n=12, drift=14.0, hot=True, folder=None, panel_px=0.0,
+             start=0, total=None, proj=None):
     """A target whose subs live in ``folder`` (default ``tmp_path/incoming/name``).
 
     ``panel_px`` > 0 makes it mosaic-shaped: odd subs point at a second panel
-    that many pixels along, with almost no drift inside each panel."""
+    that many pixels along, with almost no drift inside each panel. ``start`` /
+    ``total`` / ``proj`` add subs ``start..start+n`` of a ``total``-sub night to
+    an existing target (a later night arriving)."""
     from tests.synth import make_synth_wcs_text, write_seestar_fits
 
     from seestack.io.project import FrameRow, Project
@@ -85,8 +88,11 @@ def _project(tmp_path, name, *, n=12, drift=14.0, hot=True, folder=None, panel_p
     folder = folder or (tmp_path / "incoming" / name)
     folder.mkdir(parents=True, exist_ok=True)
     dmap = _defects()
-    proj = Project.create(tmp_path / "library" / name, name=name)
-    for i, (dx, dy) in enumerate(_shifts(n, drift)):
+    if proj is None:
+        proj = Project.create(tmp_path / "library" / name, name=name)
+    shifts = _shifts(total or n, drift)
+    for i in range(start, start + n):
+        dx, dy = shifts[i]
         dx += panel_px * (i % 2)
         rgb = _stars((dx, dy))[..., None] * CAM + 300.0 * CAM * np.array([1.25, 1, 0.7])
         cfa = _cfa(rgb.astype(np.float32))
@@ -400,3 +406,68 @@ def test_both_options_off_reach_no_new_code_and_change_no_byte(tmp_path, monkeyp
     for hdr in (hdr_a, hdr_b):
         assert "HPXLEARN" not in hdr and "BGMODEL" not in hdr
     assert not ld.cache_path(tmp_path / "library" / "off-a").exists()
+
+
+# --- incremental stacking ---------------------------------------------------------
+
+
+def test_incremental_continues_only_with_the_same_learned_map(tmp_path, monkeypatch):
+    """The learned map is a pixel input the option alone doesn't pin (adding subs
+    changes the sample). Its fingerprint is in the incremental options hash: the
+    same map lets the next run add its new subs; a different map forces a full
+    stack, so no picture mixes subs repaired by two maps."""
+    from seestack.io.project import Project
+    from seestack.stack.stacker import StackOptions, run_stack
+
+    real = ld.learned_defect_map_for_run
+    flip = {"on": False}
+
+    def maybe_different(*a, **kw):
+        lmap, learned = real(*a, **kw)
+        if flip["on"] and lmap is not None:
+            from seestack.calibrate.defects import DefectMap
+
+            mask = lmap.mask.copy()
+            mask[3, 3] = True
+            lmap = DefectMap.from_mask(mask)
+        return lmap, learned
+
+    monkeypatch.setattr(ld, "learned_defect_map_for_run", maybe_different)
+    opts = dict(incremental=True, learned_hot_pixel_map=True, sigma_clip=False,
+                max_workers=1, mosaic_canvas="reference")
+    proj, _ = _project(tmp_path, "inc", n=10, total=16)
+    root = proj.project_dir
+    try:
+        run_stack(proj, StackOptions(**opts))
+    finally:
+        proj.close()
+
+    def add_and_stack(start):
+        p = Project.open(root)
+        try:
+            _project(tmp_path, "inc", n=3, start=start, total=16, proj=p)
+            return run_stack(p, StackOptions(**opts))
+        finally:
+            p.close()
+
+    same = add_and_stack(10)
+    assert same.incremental_added == 3, same.incremental_reason
+    flip["on"] = True
+    other = add_and_stack(13)
+    assert other.incremental_added is None
+    assert "changed" in (other.incremental_reason or "")
+
+
+def test_the_incremental_hash_is_unchanged_without_a_learned_map():
+    from seestack.stack import incremental as inc
+    from seestack.stack.stacker import StackOptions
+
+    o = StackOptions()
+    assert inc.options_hash(o, "mean") == inc.options_hash(o, "mean", None)
+    assert inc.options_hash(o, "mean", {"learned_defects": "a"}) != \
+        inc.options_hash(o, "mean", {"learned_defects": "b"})
+    # Both new options are pixel options: changing either changes the hash.
+    assert inc.options_hash(StackOptions(background_model="plane"), "mean") != \
+        inc.options_hash(o, "mean")
+    assert inc.options_hash(StackOptions(learned_hot_pixel_map=True), "mean") != \
+        inc.options_hash(o, "mean")
