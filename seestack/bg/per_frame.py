@@ -100,6 +100,13 @@ class BackgroundOptions:
     # export detect the same objects, exactly as the caller already does for
     # box_size and dilate_object_mask_px.
     proxy_scale: float = 1.0
+    # Which sky surface is fitted per frame. "mesh" (the default, and the only
+    # model before v0.515.0) is the ``Background2D`` box grid above. "plane" and
+    # "quadratic" are the opt-in gentle models of :mod:`seestack.bg.gentle`: one
+    # low-order surface per channel, which removes the changing light-pollution
+    # tilt and cannot bend into a large nebula. With a gentle model ``box_size``,
+    # ``filter_size``, ``mode`` and the GPU path are not used.
+    model: str = "mesh"
 
     def for_image_size(self, h: int, w: int) -> "BackgroundOptions":
         """Adjust box_size for tiny test images so the grid still has cells."""
@@ -145,6 +152,14 @@ def subtract_background(
         options = BackgroundOptions()
     if not options.enabled or options.mode == MODE_OFF:
         return rgb
+
+    if options.model != "mesh":
+        from seestack.bg.gentle import GENTLE_DEGREES, subtract_gentle_background
+
+        deg = GENTLE_DEGREES.get(options.model)
+        if deg is None:
+            raise ValueError(f"unknown background model {options.model!r}")
+        return subtract_gentle_background(rgb, deg)
 
     h, w = rgb.shape[:2]
     options = options.for_image_size(h, w)

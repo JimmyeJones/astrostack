@@ -558,6 +558,17 @@ class StackOptions:
     # 'per_channel' (default, good for star fields and small targets)
     # 'luminance'   (preserves colour on extended emission nebulas)
     background_mode: str = "per_channel"
+    # Which per-frame sky surface ``background_flatten`` fits (roadmap 1.0 M2
+    # item 1; :mod:`seestack.bg.gentle`). "mesh" — today's 128 px box grid, and
+    # the default, so every existing config and run record is byte-for-byte
+    # unchanged. "plane" / "quadratic" — the opt-in gentle models: one low-order
+    # surface per channel, which removes the changing light-pollution tilt but
+    # cannot bend into a large nebula. "plane" leaves the sky's curvature
+    # (vignetting, with no flats) in the stack; "quadratic" takes it out per sub
+    # at some cost to a big nebula. When ``final_gradient_removal`` is on, a
+    # gentle single-field run uses the masked low-order final model rather than
+    # the box grid. Awaiting the owner's A/B pick (R4/R8).
+    background_model: str = "mesh"
     # Hot / cold pixel suppression: median-residual filter, ~10ms/frame.
     suppress_hot_pixels: bool = True
     hot_pixel_sigma: float = 5.0
@@ -669,6 +680,15 @@ class StackOptions:
     # run record and every run that doesn't ask for it are byte-for-byte
     # unchanged.
     repair_sensor_defects: bool = False
+    # Learn a **hot/dead-pixel map from this run's own subs** (no dark needed) and
+    # repair those photosites in the raw Bayer data before debayer, in every pass
+    # that reads subs — see :mod:`seestack.calibrate.learned_defects` (roadmap 1.0
+    # M2 item 2). The map is cached in the target's ``cache/`` folder. Refused
+    # (nothing repaired) when the subs did not move on the sky. Composes with
+    # ``repair_sensor_defects`` (the two maps are united). Off by default →
+    # byte-for-byte unchanged; awaiting the owner's A/B pick. The per-frame
+    # ``suppress_hot_pixels`` filter is unaffected and still runs.
+    learned_hot_pixel_map: bool = False
     # **Posture, not a knob:** True when *nobody is watching this run* — the
     # walk-away chains (watcher auto-stack, "Process target") set it; the manual
     # Stack form, the desktop app and reprocess-all never do. It is not a user
@@ -715,6 +735,7 @@ class StackOptions:
             box_size=self.background_box_size,
             enabled=self.background_flatten,
             mode=self.background_mode,
+            model=self.background_model,
         )
 
 
@@ -3224,6 +3245,12 @@ def run_stack(
         raise ValueError(
             f"lucky_fraction must be in (0, 1], got {options.lucky_fraction!r}"
         )
+    from seestack.bg.gentle import BACKGROUND_MODELS
+    if options.background_model not in BACKGROUND_MODELS:
+        raise ValueError(
+            f"background_model must be one of {BACKGROUND_MODELS}, "
+            f"got {options.background_model!r}"
+        )
     # Sanitize up front (not just inside write_stack_outputs) so the
     # quick-look preview path below — which builds its own filename from
     # options.output_name — can't be used to escape <project>/output/ either.
@@ -3452,6 +3479,31 @@ def run_stack(
             "the original source is on disk) — they cannot be stacked",
             n_unreadable, len(frames),
         )
+
+    # ---- 2b. Hot-pixel map learned from these subs (opt-in) ----------------
+    # Before anything reads a sub's pixels (overlap gain, refine patches, both
+    # passes), so every read goes through the same repair. The map rides on the
+    # calibration bundle's ``apply_raw``, which every sub-reading path already
+    # calls; with the option off nothing here runs and ``calibration`` is
+    # untouched. Memory: the build holds two uint16 counters and a few frame-sized
+    # temporaries per (≤4) worker, sequentially *before* any canvas accumulator
+    # exists; the resulting map is one bool plane plus an 8×N gather — tiny next
+    # to one in-flight frame, so the passes' memory bound is unchanged.
+    n_learned_defects = 0
+    if options.learned_hot_pixel_map and frames:
+        from seestack.calibrate.learned_defects import learned_defect_map_for_run
+
+        progress("Finding hot pixels", 0, 1)
+        lmap, _learned = learned_defect_map_for_run(
+            getattr(project, "project_dir", None), frames, ref_shape,
+            max_workers=options.max_workers or (os.cpu_count() or 4),
+            cancel=cancel,
+            progress=lambda d, t: progress("Finding hot pixels", d, t),
+        )
+        progress("Finding hot pixels", 1, 1)
+        if lmap is not None:
+            calibration = _with_learned_defects(calibration, lmap)
+            n_learned_defects = lmap.n_defects
 
     # Build the per-frame weight map. Defaults to all-1.0 unless quality_weighted.
     # On a mosaic the star-count / sky / transparency medians are taken per panel
@@ -4299,6 +4351,17 @@ def run_stack(
     # eliminate panel-to-panel level differences (different panels see
     # different sky conditions). A masked post-stack gradient pass evens it
     # out without eating the target.
+    #
+    # A gentle per-frame sky model (``background_model`` plane / quadratic) does
+    # **not** switch this pass on by itself. Measured on synthetic single fields
+    # (v0.515.0, see CHANGELOG / the M2 report): any automatic curvature removal
+    # on the stack — this 256 px grid, or a masked quadratic — takes 50–95 % of a
+    # soft nebula filling half the frame or more, even at 30× depth, because
+    # without flats such a nebula and a vignette bowl are the same shape to a
+    # single field. The gentle model alone keeps the nebula's shape intact; the
+    # falloff it leaves is for a learned flat (roadmap R4) or the user's own
+    # switch here.
+    gentle_bg = options.background_flatten and options.background_model != "mesh"
     do_final_grad = options.final_gradient_removal or is_mosaic_canvas
     if do_final_grad:
         from seestack.bg.final_gradient import FinalGradientOptions, remove_final_gradient
@@ -4311,6 +4374,14 @@ def run_stack(
             mode=options.final_gradient_mode,
             box_size=options.final_gradient_box_size,
         )
+        if gentle_bg and not is_mosaic_canvas:
+            # On a gentle run what is left for this pass is the sky's smooth
+            # curvature (vignetting), which a masked low-order surface follows far
+            # better than the box grid (measured residual 0.29 vs 1.75–2.05 ADU
+            # rms at 15 % falloff) at a similar cost to the nebula. A mosaic keeps
+            # the box grid it always got: each panel carries its own sensor-fixed
+            # falloff, which no single canvas-wide surface can follow.
+            fg_opts.model = "poly"
         result_image = remove_final_gradient(result_image, fg_opts)
         progress("Removing residual gradient", 1, 1)
 
@@ -4445,6 +4516,13 @@ def run_stack(
                                                 rejection_map_written),
                                             peak_depth=peak_depth,
                                             half_depth=half_depth)
+    # Provenance for the two opt-in M2 options, stamped only when they ran, so a
+    # default run's header is byte-for-byte what it was.
+    if eff.background_flatten and eff.background_model != "mesh":
+        header_meta["BGMODEL"] = (eff.background_model, "per-frame sky model")
+    if n_learned_defects:
+        header_meta["HPXLEARN"] = (int(n_learned_defects),
+                                   "hot/dead photosites learned from the subs")
     if noise_sigma is not None:
         header_meta["BKGSIGMA"] = (noise_sigma, "normalized background noise sigma")
     if stack_fwhm is not None:
@@ -4689,6 +4767,24 @@ def run_stack(
         rejection_fraction=rej_stats.fraction if _rej_recorded else None,
         calibration_warnings=calib_warnings,
     )
+
+
+def _with_learned_defects(calibration: "CalibrationMasters | None", lmap):
+    """``calibration`` with a learned defect map added (a new bundle; the
+    original is not mutated). With no masters loaded, a bundle that carries only
+    the map — ``apply_raw`` then only repairs, and ``describe()`` stays "none",
+    so no ``CALSTAT`` card claims masters that were never applied. A dark-derived
+    map already on the bundle is united with the learned one."""
+    from dataclasses import replace as _replace
+
+    from seestack.calibrate.apply import CalibrationMasters
+    from seestack.calibrate.defects import DefectMap
+
+    if calibration is None:
+        return CalibrationMasters(defects=lmap)
+    if calibration.defects is not None and calibration.defects.shape == lmap.shape:
+        lmap = DefectMap.from_mask(calibration.defects.mask | lmap.mask)
+    return _replace(calibration, defects=lmap)
 
 
 def _imap_bounded(ex: ThreadPoolExecutor, fn, items, max_in_flight: int):
