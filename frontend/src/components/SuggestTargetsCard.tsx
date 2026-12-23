@@ -95,8 +95,8 @@ export function SuggestTargetsCard() {
           <div>
             <Text fw={600}>Try something new tonight</Text>
             <Text size="xs" c="dimmed">
-              Famous, easy targets you haven't shot yet — well placed right now.
-              Point the Seestar and let it run.
+              Famous targets you haven't shot yet, well placed right now — easiest
+              first. Point the Seestar and let it run.
             </Text>
           </div>
         </Group>

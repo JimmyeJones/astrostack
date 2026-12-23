@@ -55,6 +55,17 @@ function renderCard() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("SuggestTargetsCard", () => {
+  it("doesn't promise every suggestion is easy — it says easiest first", async () => {
+    // The server leads with the easiest one-frame showpieces, but on a night
+    // with none up a challenging mosaic can still be listed (ux.md bug 6).
+    vi.spyOn(client.api, "suggestTargets").mockResolvedValue(response({ suggestions: [suggestion({
+      difficulty: { level: "challenging", label: "Challenging", text: "Faint and big." },
+    })] }));
+    renderCard();
+    expect(await screen.findByText(/easiest\s+first/)).toBeTruthy();
+    expect(screen.queryByText(/Famous, easy targets/)).toBeNull();
+  });
+
   it("shows a suggested showpiece with its blurb and observability line", async () => {
     vi.spyOn(client.api, "suggestTargets").mockResolvedValue(response());
     renderCard();

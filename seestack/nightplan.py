@@ -2413,7 +2413,7 @@ def suggest_targets(
     *,
     library_coords: list[tuple[float, float]] | None = None,
     min_altitude_deg: float = 30.0,
-    limit: int = 3,
+    limit: int | None = 3,
     horizon: HorizonProfile | None = None,
     min_usable_minutes: float = 45.0,
     field: FrameField | None = None,
