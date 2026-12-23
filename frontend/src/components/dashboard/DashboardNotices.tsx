@@ -7,7 +7,7 @@ import { loadDismissedSig, saveDismissedSig } from "../../dismissal";
 import { settingsLink } from "../../settingsSections";
 import { NoticeBoard, NOTICE_PRIORITY } from "../NoticeBoard";
 import { ClosingSeasonNote } from "../ClosingSeasonNote";
-import { astapReadiness, astapReadinessSignature } from "./astapReadiness";
+import { astapNoticeText, astapReadiness, astapReadinessSignature } from "./astapReadiness";
 import { folderNoticeText, folderReadiness, folderReadinessSignature } from "./folderReadiness";
 import { workerNotice } from "./workerHealth";
 import { MissingFilesNote } from "./MissingFilesNote";
@@ -95,24 +95,8 @@ export function DashboardNotices() {
                 onClose={() => {
                   if (astapSig) { setAstapDismissedSig(astapSig); saveDismissedSig(ASTAP_DISMISS_KEY, astapSig); }
                 }}
-                title={solve.kind === "astap" && solve.cannotRun
-                  ? "ASTAP is there but can't be started"
-                  : solve.kind === "astap"
-                  ? "Plate-solving isn't set up yet"
-                  : "Plate-solving needs a star database"}>
-                <Text size="sm">
-                  {solve.kind === "astap" && solve.cannotRun
-                    ? "Solving gives every frame sky coordinates, and it's required before you "
-                      + "can stack anything. ASTAP (the plate-solver) was found, but it won't "
-                      + "start — check the file is executable and built for this machine."
-                    : solve.kind === "astap"
-                    ? "Solving gives every frame sky coordinates, and it's required before you "
-                      + "can stack anything. ASTAP (the plate-solver) wasn't found, so set it up "
-                      + "before you drop in frames."
-                    : "ASTAP was found, but it has no star database to match against — solving "
-                      + "needs one, and solving is required before you can stack. Add a star "
-                      + "database before you drop in frames."}
-                </Text>
+                title={astapNoticeText(solve)?.title}>
+                <Text size="sm">{astapNoticeText(solve)?.body}</Text>
                 <Button component={Link} to={settingsLink("plate-solving")} size="xs" variant="light" color="yellow" mt="xs">
                   Fix in Settings
                 </Button>
