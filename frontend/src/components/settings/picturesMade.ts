@@ -36,7 +36,7 @@ export type SettingsPatch = Record<string, unknown>;
 /** The rejection keys whose mere *presence* is a choice (`walkaway.AUTO_REJECT_OPT_KEYS`). */
 export const REJECT_KEYS = ["auto_reject", "sigma_clip", "min_max_reject"] as const;
 
-export type PictureCardId = "outliers" | "drizzle" | "trim" | "calibration";
+export type PictureCardId = "outliers" | "drizzle" | "trim" | "calibration" | "look";
 
 export interface PictureCardState {
   id: PictureCardId;
@@ -206,12 +206,41 @@ export function calibrationCard(form: SettingsForm): PictureCardState {
   };
 }
 
-export function pictureCards(form: SettingsForm): PictureCardState[] {
-  return [outliersCard(form), drizzleCard(form), trimCard(form), calibrationCard(form)];
+/**
+ * Auto's look (`Settings.auto_finished_look`, off by default): today's bright
+ * "screen stretch", or the opt-in finished picture built for roadmap M3 —
+ * darker smoother sky, cores and stars held back, and on a nebula-filled frame
+ * a linked stretch that keeps the sky neutral and the nebula red. Off until the
+ * owner has compared the two side by side in his report for Claude.
+ */
+export function lookCard(form: SettingsForm): PictureCardState {
+  const on = form.auto_finished_look === true;
+  return {
+    id: "look",
+    title: "Auto's look",
+    desc: "How the one-click Auto edit finishes a picture.",
+    field: "auto_finished_look",
+    switchLabel: "Use the new finished look",
+    checked: on,
+    value: on ? "Finished (new)" : "Classic (as before)",
+    note: on
+      ? "A darker, smoother sky; bright cores and stars keep their colour; a big "
+        + "nebula stays red on a neutral sky. Pictures Auto already made keep their look "
+        + "until you press Auto again."
+      : "Auto makes the bright picture it always has. Your next report for Claude shows "
+        + "both looks side by side on your own targets, so you can pick.",
+    overruled: null,
+    was: "New in 0.514.0",
+  };
 }
 
-/** Every `Settings` field the four cards write, for the drift test. */
+export function pictureCards(form: SettingsForm): PictureCardState[] {
+  return [outliersCard(form), drizzleCard(form), trimCard(form), calibrationCard(form),
+    lookCard(form)];
+}
+
+/** Every `Settings` field the cards write, for the drift test. */
 export const PICTURE_CARD_FIELDS = [
   "auto_reject_on_unattended", "auto_drizzle", "auto_crop_border", "auto_bind_calibration",
-  "default_stack_options",
+  "default_stack_options", "auto_finished_look",
 ] as const;

@@ -28,8 +28,8 @@ export function PicturesSection({
       <Stack gap={4}>
         <Title order={3}>How pictures are made</Title>
         <Text size="sm" c="dimmed">
-          The four choices that matter most when AstroStack stacks a target for
-          you. Each card says what the next hands-off stack will do. A stack you
+          The choices that matter most when AstroStack stacks and finishes a
+          target for you. Each card says what the next hands-off stack will do. A stack you
           set up yourself on a target's Stack page always uses exactly what you
           pick there, and a target's own “Save as defaults” beats these.
         </Text>
