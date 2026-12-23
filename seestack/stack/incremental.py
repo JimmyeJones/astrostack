@@ -140,9 +140,15 @@ def _file_stamp(path: str | None) -> list[Any] | None:
     return [str(path), int(st.st_size), int(st.st_mtime_ns)]
 
 
-def options_hash(options: Any, combine: str) -> str:
+def options_hash(options: Any, combine: str,
+                 pixel_inputs: dict[str, Any] | None = None) -> str:
     """A hash of every option and calibration input that affects accumulated
-    pixels (``options`` are the run's *effective* options)."""
+    pixels (``options`` are the run's *effective* options).
+
+    ``pixel_inputs`` carries pixel-affecting inputs that are *derived* rather
+    than set — today the fingerprint of a hot-pixel map learned from the subs,
+    whose content can change as subs are added while the option stays the same.
+    ``None`` (every run without such an input) hashes exactly as before."""
     opts = {k: v for k, v in asdict(options).items() if k not in _UNHASHED_KEYS}
     payload = {
         "state_version": STATE_VERSION,
@@ -151,6 +157,8 @@ def options_hash(options: Any, combine: str) -> str:
         "calibration": {k: _file_stamp(getattr(options, k, None))
                         for k in _CALIBRATION_KEYS},
     }
+    if pixel_inputs:
+        payload["derived"] = pixel_inputs
     blob = json.dumps(payload, sort_keys=True, default=repr).encode()
     return hashlib.sha256(blob).hexdigest()
 
@@ -226,7 +234,8 @@ def _centre_on_canvas(frame: FrameRow, canvas_wcs: Any, shape: tuple[int, int]) 
 
 def plan(path: Path, *, options: Any, combine: str, is_mosaic: bool,
          frames: list[FrameRow], ref: FrameRow, dst_wcs_text: str,
-         dst_shape: tuple[int, int], min_base: int = 1) -> IncrementalPlan:
+         dst_shape: tuple[int, int], min_base: int = 1,
+         pixel_inputs: dict[str, Any] | None = None) -> IncrementalPlan:
     """Decide whether this run may continue the saved state at ``path``.
 
     ``frames`` is the run's full, final candidate list (accepted, solved, after
@@ -251,7 +260,7 @@ def plan(path: Path, *, options: Any, combine: str, is_mosaic: bool,
         return full(f"the saved state could not be read ({type(exc).__name__})")
     if meta.get("version") != STATE_VERSION:
         return full("the saved state is from another version")
-    if meta.get("options_hash") != options_hash(options, combine):
+    if meta.get("options_hash") != options_hash(options, combine, pixel_inputs):
         return full("stacking options or calibration changed since the last stack")
     if meta.get("ref_id") != ref.id:
         return full("the reference sub changed")

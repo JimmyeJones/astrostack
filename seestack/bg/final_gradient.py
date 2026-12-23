@@ -73,6 +73,14 @@ class FinalGradientOptions:
     # objects at the same *physical* scale — exactly what the caller already does
     # for box_size and dilate_px.
     proxy_scale: float = 1.0
+    # "mesh" (the default, and every caller before v0.515.0): ``Background2D`` on
+    # ``box_size`` boxes. "poly": one robust degree-``poly_deg`` surface per
+    # channel through the masked sky (:func:`fit_sky_poly`) — the partner of the
+    # gentle per-frame sky models (``seestack.bg.gentle``). A surface that low
+    # follows a radial vignette or a light-pollution bend but cannot bend into a
+    # nebula the mask failed to see, which a 256 px box grid does.
+    model: str = "mesh"
+    poly_deg: int = 2
 
 
 def remove_final_gradient(
@@ -101,6 +109,8 @@ def remove_final_gradient(
 
     mask = _build_object_mask(rgb, options)
 
+    if options.model == "poly":
+        return _subtract_poly_with_mask(rgb, mask, options, errors=errors)
     if options.mode == "luminance":
         return _subtract_luminance_with_mask(rgb, mask, options, errors=errors)
     return _subtract_per_channel_with_mask(rgb, mask, options, errors=errors)
@@ -278,6 +288,33 @@ def _subtract_per_channel_with_mask(
         # Only subtract where finite — preserve NaN regions.
         finite = np.isfinite(out[..., c])
         out[..., c] = np.where(finite, out[..., c] - bg, out[..., c])
+    return out
+
+
+def _subtract_poly_with_mask(
+    rgb: np.ndarray, mask: np.ndarray, options: FinalGradientOptions,
+    *, errors: list[str] | None = None,
+) -> np.ndarray:
+    """One robust low-order sky surface per channel, through the masked sky.
+
+    All-or-nothing across channels (a partial subtract is a colour cast): if any
+    channel has too little sky to fit, the input is returned unchanged.
+    """
+    out = rgb.astype(np.float32, copy=True)
+    surfaces = []
+    for c in range(3):
+        finite = np.isfinite(out[..., c])
+        surface = fit_sky_poly(out[..., c], ~mask & finite, deg=int(options.poly_deg))
+        if surface is None:
+            if errors is not None:
+                errors.append("gradient fit failed: too little sky to fit")
+            log.warning("final low-order gradient fit: too little sky in channel %d; "
+                        "leaving the stack as it is", c)
+            return out
+        surfaces.append(surface)
+    for c in range(3):
+        finite = np.isfinite(out[..., c])
+        out[..., c] = np.where(finite, out[..., c] - surfaces[c], out[..., c])
     return out
 
 

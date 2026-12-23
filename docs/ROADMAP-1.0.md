@@ -103,8 +103,15 @@ confirm it finds the scope.
 1. **Replace the per-frame sky flatten** (128 px boxes, which erase 70–94 % of a big nebula)
    with a gentle per-frame model chosen from R4: a plane, or a learned flat. Do one gradient
    removal on the finished stack instead.
+   🔶 *Built, opt-in, awaiting his report/pick* (0.515.0): `background_model` = `plane` /
+   `quadratic` (default `mesh` = today). Synthetic finding: no automatic curvature pass on the
+   stack can tell a half-frame soft nebula from a vignette, so the plane is not paired with
+   one by default; separating the two needs R4's learned flat.
 2. **Hot-pixel map learned from his own subs**, repaired in the raw Bayer data before debayer.
    The repair code in `calibrate/defects.py` already exists.
+   🔶 *Built, opt-in, awaiting his report/pick* (0.515.0): `learned_hot_pixel_map`, cached per
+   target, refused when the subs did not move. One map per run today; per-temperature maps
+   wait for R3/R5.
 3. **The colour-blotch fix:** a sensor pattern learned from his lights, per temperature range
    if R3 says so, and subtracted before debayer.
 4. **Frame weighting that actually down-weights moonlit and hazy subs.**
@@ -115,17 +122,17 @@ confirm it finds the scope.
 **His check:** look at R8's side-by-sides on his 5 targets and pick old or new.
 
 ### M3 — Auto makes a finished picture (picture quality, part 2)
-1. ✅ built, opt-in, awaiting his pick (0.514.0: Settings → How pictures are made →
+1. ✅ built, opt-in, awaiting his pick (0.516.0: Settings → How pictures are made →
    "Auto's look"; side-by-sides in his next report, `seestack/diag/look_compare.py`)
    **Auto aims at a finished look:**
    - sky ≈ 0.10 instead of 0.14–0.24;
    - "Hold back highlights" on (in tests: grain halved, white-clipped stars 72 % → 0 %).
-2. ✅ built, opt-in, awaiting his pick (0.514.0, same switch; on nebula-filled frames only)
+2. ✅ built, opt-in, awaiting his pick (0.516.0, same switch; on nebula-filled frames only)
    **Correct colour:** a linked, sky-anchored stretch, and stop the gradient step undoing the
    star colour calibration. Fixes the teal sky, cyan stars and washed-out red nebula.
 3. **Mosaics:** fix the panel levelling that creates seams on nebula-filled mosaics, and apply
    noise reduction more strongly on thin panels.
-4. ✅ (0.514.0; preview only, not exports — mosaics keep their old stride) **Editor preview**
+4. ✅ (0.516.0; preview only, not exports — mosaics keep their old stride) **Editor preview**
    at full single-field resolution (today it shows half).
 5. **Moon & Sun:**
    - fix the drizzle mesh on flickering frames;

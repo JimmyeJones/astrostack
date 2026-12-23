@@ -1,7 +1,7 @@
 """The editor preview of an S30 single field is its full resolution (roadmap M3
 item 4; audit 2026-11-26, editor §2 item 5 / defect 8).
 
-Until v0.514.0 the proxy's long side was capped at 1500 px, so every 1920-px S30
+Until v0.516.0 the proxy's long side was capped at 1500 px, so every 1920-px S30
 frame was strided by 2 and previewed at 960×540, point-sampled — a 1 px sharpen
 became 0.5 px and the preview was grainier than the export. Now a canvas up to
 one S30 frame is previewed whole, while anything bigger (every mosaic) keeps

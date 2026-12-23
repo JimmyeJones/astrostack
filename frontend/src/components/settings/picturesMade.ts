@@ -230,7 +230,7 @@ export function lookCard(form: SettingsForm): PictureCardState {
       : "Auto makes the bright picture it always has. Your next report for Claude shows "
         + "both looks side by side on your own targets, so you can pick.",
     overruled: null,
-    was: "New in 0.514.0",
+    was: "New in 0.516.0",
   };
 }
 

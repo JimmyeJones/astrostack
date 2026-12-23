@@ -1,4 +1,4 @@
-"""The owner's "Auto's look" switch (``Settings.auto_finished_look``, v0.514.0).
+"""The owner's "Auto's look" switch (``Settings.auto_finished_look``, v0.516.0).
 
 Opt-in and off by default (AGENTS.md §5, §9): an existing ``config.json`` loads
 with it off, a fresh install starts with it off, and with it off every Auto path

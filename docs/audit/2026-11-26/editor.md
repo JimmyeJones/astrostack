@@ -87,7 +87,7 @@ Not a defect, but worth knowing: `level_by_coverage` smooths offsets across cove
 
 Not covered: `Editor.tsx` was only skimmed (one 3,100-line component, 43 queries/mutations, 21 ops, 49 parameters; Auto-process is one click from the header). I did not run the browser, the `_auto_edit_process_run` job path, or the taste-profile code.
 
-## 5. Follow-up: the opt-in "finished" look (v0.514.0)
+## 5. Follow-up: the opt-in "finished" look (v0.516.0)
 
 Items 1, 2 and 5 above were built as an **opt-in** Auto look (`Settings.auto_finished_look`,
 off by default; `presets.finished_auto_knobs`, `seestack/edit/finished_look.py`), pending the

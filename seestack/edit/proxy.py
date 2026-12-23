@@ -20,12 +20,12 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-#: 2 since v0.514.0: the stride rule below changed (an S30 single field is no
+#: 2 since v0.516.0: the stride rule below changed (an S30 single field is no
 #: longer halved), so a proxy cached under the old rule is rebuilt once.
 PROXY_VERSION = 2
 #: The longest side a canvas may have and still be previewed **whole**. 1920 is
 #: the S30's own frame width, so an ordinary single field previews at its full
-#: resolution (roadmap M3 item 4). Until v0.514.0 this was 1500 and every S30
+#: resolution (roadmap M3 item 4). Until v0.516.0 this was 1500 and every S30
 #: frame was strided by 2 to 960×540, point-sampled (audit 2026-11-26, editor §2
 #: item 5): a 1 px sharpen radius was invisible and the preview was grainier than
 #: the export.
