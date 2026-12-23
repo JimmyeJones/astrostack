@@ -265,7 +265,7 @@ _LEVEL_FIT_SETTLED = 0.05
 #: (:data:`_LEVEL_MIN_SHARE` of the canvas) still keeps thousands of samples, at
 #: which point a sigma-clipped median's own error is a hundredth of the grain
 #: against a settle threshold (:data:`_LEVEL_FIT_SETTLED`) of a twentieth of it.
-#: A real mosaic proxy strides by 2-3 (``proxy.PROXY_MAX_PX`` is 1500).
+#: A real mosaic proxy strides by 2-3 (``proxy.PROXY_STRIDE_PX`` is 1500).
 #:
 #: **Measured on the answer before the clock, and measured at the owner's own
 #: proxy scale, because 180k pixels is below this cap and so cannot show what the
@@ -1308,6 +1308,67 @@ def measured_auto_knobs(
     return knobs
 
 
+#: Auto's looks. ``classic`` is today's screen stretch and the default
+#: everywhere; ``finished`` is the opt-in finished picture (roadmap M3 items 1-2),
+#: chosen by the owner's "Auto look" setting and only after he has compared them.
+LOOK_CLASSIC = "classic"
+LOOK_FINISHED = "finished"
+AUTO_LOOKS = (LOOK_CLASSIC, LOOK_FINISHED)
+
+#: The finished look's sky target band (display grey) — roadmap M3: "sky ≈ 0.10
+#: instead of 0.14-0.24".
+_FINISHED_TARGET_BG = (0.10, 0.12)
+#: "Hold back highlights" in the finished look — on, at the audit's 0.6.
+_FINISHED_HIGHLIGHTS = 0.6
+#: The finished look's minimum wavelet denoise (linear, before the stretch).
+#: Every STF stretch lands its sky noise at about the same *visible* size whatever
+#: the stack's depth (with the black point k·σ below the sky, display grain ≈
+#: target·(1 − target)/k of full scale), so "clean in linear units" says nothing
+#: about what the owner sees — audit defect 7. The finished look therefore always
+#: smooths a little, more where the measured noise asks for more.
+_FINISHED_DENOISE_FLOOR = 0.4
+
+
+def finished_auto_knobs(knobs: dict[str, float], m_rgb: np.ndarray | None,
+                        *, proxy_scale: float = 1.0) -> dict[str, float]:
+    """``knobs`` (from :func:`measured_auto_knobs`) moved to the finished look.
+
+    Three changes, each from the 2026-11-26 editor audit's measurements:
+
+    * **sky at 0.10-0.12** instead of the 0.14-0.24 screen-stretch clamp (a
+      little brighter on a dark sky, a little darker on a bright one — the same
+      direction as the classic rule, at a fifth of its slope);
+    * **"Hold back highlights" on at 0.6**. On a nebula-filled frame the linked
+      stretch applies it to the three channels together (one curve, the
+      display-space room taken on luminance), which is what keeps stars from
+      tinting there (audit defect 6). Elsewhere the per-channel stretch keeps the
+      historical per-channel shoulder: on a frame whose median *is* sky the
+      channels' curves nearly coincide, and a luminance shoulder measured no
+      better there (star R/G 0.976 against 0.980 on the galaxy scene, 0.976
+      against 0.991 on the cluster) — so nothing about the knob's existing
+      behaviour changes;
+    * **grain dealt with before detail**: at least
+      :data:`_FINISHED_DENOISE_FLOOR` of denoise (the measured strength when that
+      is higher, still capped at ``_AUTO_DENOISE_MAX``), and **no pixel-scale
+      sharpen** — the classic look sharpens exactly the stacks it measured as
+      clean, whose stretched grain is as visible as a noisy one's.
+
+    ``knobs`` is not modified; the taste profile still applies on top, exactly
+    as it does to the classic look. ``proxy_scale`` is accepted for symmetry with
+    the other measurements and is unused today.
+    """
+    out = dict(knobs)
+    lo, hi = _FINISHED_TARGET_BG
+    sky = float(analyze_proxy(m_rgb)["sky"]) if m_rgb is not None else 0.0
+    out["target_bg"] = float(np.clip(hi - sky * 0.08, lo, hi))
+    out["highlight_protect"] = _FINISHED_HIGHLIGHTS
+    out["denoise_strength"] = float(min(_AUTO_DENOISE_MAX,
+                                        max(out["denoise_strength"],
+                                            _FINISHED_DENOISE_FLOOR)))
+    out["sharpen_amount"] = 0.0
+    return out
+
+
 def auto_knob_values(knobs: dict[str, float],
                      prefs: dict | None = None,
                      object_type: str | None = None,
@@ -1537,7 +1598,8 @@ def auto_recipe(rgb: np.ndarray | None = None,
                 coverage: np.ndarray | None = None,
                 proxy_scale: float = 1.0,
                 grain_ratio: float | None = None,
-                catalog_family: str | None = None) -> Recipe:
+                catalog_family: str | None = None,
+                look: str = LOOK_CLASSIC) -> Recipe:
     """One-click auto-process built from the image, not hardcoded.
 
     Always: background/gradient removal → photometric colour balance → a proper
@@ -1619,6 +1681,14 @@ def auto_recipe(rgb: np.ndarray | None = None,
     (:func:`catalog_family`), and only ever narrows *which taste bucket* is read:
     a pixel verdict that contradicts it is treated as unsure
     (:func:`reconcile_with_catalog`). ``None`` ⇒ the verdict stands, as before.
+
+    ``look`` picks the *finished* look (:data:`LOOK_FINISHED`, opt-in through
+    the owner's "Auto look" setting) instead of today's screen stretch
+    (:data:`LOOK_CLASSIC`, the default — byte-for-byte the recipe this has always
+    built). See :func:`finished_auto_knobs` for what it changes and why; on a
+    nebula-filled frame (:func:`seestack.edit.finished_look.nebula_cues`, never
+    on a catalogued galaxy or cluster) it also uses the linked, dark-sky-anchored
+    stretch and anchors the gradient fit's zero the same way.
     """
     # The steps are only measured *out* where the recipe actually takes them
     # out — ``background.level_coverage`` is emitted on a mosaic and nowhere
@@ -1660,6 +1730,14 @@ def auto_recipe(rgb: np.ndarray | None = None,
             classify_target(m_rgb, m_cov if is_mosaic else None,
                             proxy_scale=proxy_scale),
             catalog_family).get("cls")
+    finished = look == LOOK_FINISHED
+    linked = False
+    if finished:
+        from seestack.edit import finished_look as fl
+
+        linked = fl.is_nebula_filled(fl.nebula_cues(m_rgb, proxy_scale),
+                                     catalog_family)
+        knobs = finished_auto_knobs(knobs, m_rgb, proxy_scale=proxy_scale)
     values = auto_knob_values(knobs, prefs, object_type)
 
     ops: list[tuple[str, dict]] = []
@@ -1668,14 +1746,22 @@ def auto_recipe(rgb: np.ndarray | None = None,
         # is loaded into the render context downstream, so on a single-field
         # export (no coverage) this op is a harmless no-op even if it slips in.
         ops.append(("background.level_coverage", {}))
+    gradient: dict = {"mode": "luminance"}
+    if linked:
+        # The finished look on a nebula-filled frame: fit the gradient through the
+        # real sky only (a lower envelope, per channel), the sky the linked
+        # stretch below is anchored on.
+        gradient["dark_sky_anchor"] = True
     ops += [
-        ("background.final_gradient", {"mode": "luminance"}),
+        ("background.final_gradient", gradient),
         ("tone.color_calibrate", {"mode": "gray_star"}),
     ]
     # Every tone/detail param below comes from one emitter — gate, rounding and
     # all — so "does a taste bias actually reach the recipe?" is answerable
     # without a second copy of this arithmetic (see :func:`auto_op_params`).
     emitted = auto_op_params(values, median_fwhm)
+    if linked:
+        emitted["tone.stretch"] = {**emitted["tone.stretch"], "linked": True}
     # Denoise (linear, before the stretch) once the crossfade calls for a
     # meaningful amount; skip a sub-step sliver so a near-clean stack carries no
     # no-op op.

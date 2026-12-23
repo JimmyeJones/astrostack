@@ -783,7 +783,8 @@ def _pipeline_body(
                                 lib, safe, settings.auto_edit_on_autostack):
                         if _auto_edit_process_run(
                                 lib, safe, run_id,
-                                auto_crop=settings.auto_crop_border) is not None:
+                                auto_crop=settings.auto_crop_border,
+                                **_auto_look_kwargs(settings)) is not None:
                             auto_edited += 1
                             new_run_finished = True
                     _settle_app_pin_after_stack(lib, safe, shown_before, run_id,
@@ -1201,7 +1202,8 @@ def submit_process_target_once(
                 # Best-effort — a failure here never fails the whole Process job;
                 # the linear master is already recorded.
                 n_ops = _auto_edit_process_run(
-                    lib, safe, run_id, auto_crop=settings.auto_crop_border)
+                    lib, safe, run_id, auto_crop=settings.auto_crop_border,
+                    **_auto_look_kwargs(settings))
                 if n_ops is not None:
                     summary["auto_edited"] = n_ops
             if not job.cancel_requested():
@@ -2422,7 +2424,8 @@ def submit_reprocess_all(settings: Settings, jm: JobManager, *,
                         # Best-effort: a failure here never fails the batch.
                         if _auto_edit_process_run(
                                 lib, safe, run_id,
-                                auto_crop=settings.auto_crop_border) is not None:
+                                auto_crop=settings.auto_crop_border,
+                                **_auto_look_kwargs(settings)) is not None:
                             auto_edited += 1
                             new_run_finished = True
                             # Counted apart so the job summary can say *why* a
@@ -5887,7 +5890,8 @@ def _auto_finish_displayed_pictures(settings: Settings, jm: JobManager, job: Job
             break
         try:
             n_ops = _auto_edit_process_run(
-                lib, v.safe_name, v.run_id, auto_crop=settings.auto_crop_border)
+                lib, v.safe_name, v.run_id, auto_crop=settings.auto_crop_border,
+                **_auto_look_kwargs(settings))
         except Exception as exc:  # noqa: BLE001 — isolate one target
             log.exception("%s: %s failed", phase, v.safe_name)
             failed.append({"target": v.name, "error": f"{type(exc).__name__}: {exc}"})
@@ -5939,8 +5943,16 @@ def _wants_auto_edit_for(lib: Library, safe: str, library_default: bool) -> bool
         return library_default
 
 
+def _auto_look_kwargs(settings) -> dict:  # noqa: ANN001
+    """The owner's Auto look as keyword arguments for :func:`_auto_edit_process_run`
+    (empty for today's look — see ``webapp.routers.editor.auto_look_kwargs``)."""
+    from webapp.routers.editor import auto_look_kwargs
+
+    return auto_look_kwargs(settings)
+
+
 def _auto_edit_process_run(lib: Library, safe: str, run_id: int,
-                           auto_crop: bool = True) -> int | None:
+                           auto_crop: bool = True, look: str = "classic") -> int | None:
     """Chain the one-click Auto recipe onto a freshly-produced stack run so the
     "Process target" result is a finished picture: persist the Auto recipe as the
     run's editor recipe (the editor then opens on the edited image) and re-render
@@ -5955,7 +5967,9 @@ def _auto_edit_process_run(lib: Library, safe: str, run_id: int,
 
     ``auto_crop`` carries the owner's ``auto_crop_border`` preference through to the
     recipe, so an unattended auto-edit frames the picture the same way clicking Auto
-    in the editor would."""
+    in the editor would. ``look`` carries the owner's Auto look the same way
+    (``auto_finished_look``; callers pass ``**auto_look_kwargs(settings)``, so the
+    default classic call is the call it always was)."""
     from webapp.routers.editor import (
         AUTO_EDIT_BAKED_LOOK_PREFIX,
         AUTO_EDIT_COLORCAL_PREFIX,
@@ -6020,7 +6034,7 @@ def _auto_edit_process_run(lib: Library, safe: str, run_id: int,
                 proj.project_dir, run, median_fwhm, prefs=prefs,
                 auto_crop=auto_crop, runs=runs,
                 # The same taste bucket the editor's Auto reads for this target.
-                catalog_family=target_catalog_family(entry))
+                catalog_family=target_catalog_family(entry), look=look)
             proj.set_meta(f"{RECIPE_META_PREFIX}{run_id}", recipe.to_json())
             # Stamp a plain-language "what Auto did (and why)" note so the History
             # Info panel can explain this silently-applied edit — the same reasoning

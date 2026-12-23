@@ -60,7 +60,7 @@ SAMPLE_MOSAIC_TARGET_NAME = "Sample: M42 mosaic (2×2)"
 # its union canvas is larger than the editor's proxy cap and the live preview is
 # finally a *decimated* one.
 #
-# Why it exists: ``seestack/edit/proxy.py`` strides above ``PROXY_MAX_PX`` (1500),
+# Why it exists: ``seestack/edit/proxy.py`` strides above ``PROXY_MAX_PX`` (1920),
 # and both demos above are far below it — the field sample is 480 px wide and the
 # mosaic's union canvas ~907 px — so ``get_proxy`` returns ``proxy_scale == 1.0``
 # on each. Everything the editor gates on a decimated proxy is therefore
@@ -464,16 +464,18 @@ _MOSAIC_SUBDIR = "sample_mosaic_subs"
 # mosaic's exactly, so the two differ in *scale alone* and a finding on one is a
 # question about the other.
 #
-# 900×600 is chosen as the **smallest** panel that puts the union canvas past the
-# editor's 1500 px proxy cap (it lands at 1686×1144, i.e. ``proxy_scale`` 2 — the
-# gentlest decimation there is, and the one a run this size actually gets). Going
-# bigger costs stacking time quadratically for no new *kind* of coverage: at
-# scale 2 every proxy-gated surface is already speaking.
-_BIG_FRAME_W = 900
-_BIG_FRAME_H = 600
+# 1050×700 is chosen as about the **smallest** 3:2 panel that puts the union
+# canvas past the editor's whole-canvas cap (``seestack.edit.proxy.PROXY_MAX_PX``,
+# 1920 since v0.516.0 — it was 1500, and 900×600 panels landed at 1686×1144 under
+# it). It lands at about 1968×1336, i.e. ``proxy_scale`` 2 — the gentlest decimation
+# there is, and the one a run this size actually gets. Going bigger costs
+# stacking time quadratically for no new *kind* of coverage: at scale 2 every
+# proxy-gated surface is already speaking.
+_BIG_FRAME_W = 1050
+_BIG_FRAME_H = 700
 # Stars per sky window rather than per frame, matching the small mosaic's on-sky
 # density (~3.6e-4 stars/px) over a window ~3.5× the area.
-_BIG_N_STARS = 700
+_BIG_N_STARS = 950
 _BIG_SUBDIR = "sample_big_subs"
 
 

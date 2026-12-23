@@ -930,9 +930,9 @@ def test_preset_suggestion_measures_stars_at_the_runs_own_pixel_scale(
     monkeypatch.setattr(editor_mod.presets_mod, "classify_target", spy)
 
     safe = client.get("/api/targets").json()[0]["safe_name"]
-    # 1600 px on the long edge is past the 1500 px proxy cap, so this run's proxy
+    # 2000 px on the long edge is past the proxy cap (1920 whole, 1500 strided), so this run's proxy
     # is strided by two; the small one beside it is served whole.
-    wide = _make_run(solved_library, safe, basename="wide_run", h=120, w=1600)
+    wide = _make_run(solved_library, safe, basename="wide_run", h=120, w=2000)
     small = _make_run(solved_library, safe, basename="small_run", h=120, w=200)
 
     for rid in (wide, small):
@@ -2224,9 +2224,9 @@ def test_histogram_flags_deconv_preview_understatement(client, solved_library):
     preview shows less than the export applies. A PSF that survives the proxy,
     or a disabled deconv op, must not raise the flag."""
     safe = client.get("/api/targets").json()[0]["safe_name"]
-    # A wide master (1700 px) → proxy_scale 2, so psf_sigma 0.5 collapses
+    # A wide master (2100 px) → proxy_scale 2, so psf_sigma 0.5 collapses
     # (0.5 / 2 = 0.25 < the 0.4 floor) while psf_sigma 2.0 survives (2.0/2 = 1.0).
-    rid = _make_run(solved_library, safe, basename="wide", h=120, w=1700)
+    rid = _make_run(solved_library, safe, basename="wide", h=120, w=2100)
 
     def hist_for(recipe):
         q = _enc(recipe)
@@ -2267,8 +2267,8 @@ def test_histogram_flags_star_reduce_preview_divergence(client, solved_library):
     decimated proxy is flagged too, and no direction is claimed.
     """
     safe = client.get("/api/targets").json()[0]["safe_name"]
-    # A wide master (1700 px) → proxy_scale 2.
-    rid = _make_run(solved_library, safe, basename="wide_star", h=120, w=1700)
+    # A wide master (2100 px) → proxy_scale 2.
+    rid = _make_run(solved_library, safe, basename="wide_star", h=120, w=2100)
 
     def hist_for(recipe):
         q = _enc(recipe)
@@ -2320,9 +2320,9 @@ def test_histogram_flags_the_bilateral_denoise_preview_shortfall(client, solved_
     undecimated run where the preview *is* the export.
     """
     safe = client.get("/api/targets").json()[0]["safe_name"]
-    # A wide master (1700 px) → proxy_scale 2, where a pushed bilateral already
+    # A wide master (2100 px) → proxy_scale 2, where a pushed bilateral already
     # leaves ~1.2x the export's grain and a gentle one leaves none of it.
-    rid = _make_run(solved_library, safe, basename="wide_denoise", h=120, w=1700)
+    rid = _make_run(solved_library, safe, basename="wide_denoise", h=120, w=2100)
 
     def hist_for(recipe):
         q = _enc(recipe)
@@ -4326,9 +4326,9 @@ def test_auto_hands_the_engine_the_strided_grain_correction(monkeypatch, client,
     from webapp.routers.editor import build_auto_analysis_for_run, build_auto_recipe_for_run
 
     safe = client.get("/api/targets").json()[0]["safe_name"]
-    # 1600 px on the long side ⇒ build_proxy strides by 2; narrow so the fixture
+    # 2000 px on the long side ⇒ build_proxy strides by 2; narrow so the fixture
     # stays a few MB rather than a real mosaic.
-    rid = _make_run(solved_library, safe, basename="tall", h=1600, w=200)
+    rid = _make_run(solved_library, safe, basename="tall", h=2000, w=200)
 
     for build in (build_auto_recipe_for_run, build_auto_analysis_for_run):
         ratio = _captured_auto_kwarg(monkeypatch, build, solved_library, safe,
@@ -4370,7 +4370,7 @@ def test_the_denoise_chip_reports_the_same_sigma_auto_used(monkeypatch, client,
     from webapp.routers.editor import build_auto_analysis_for_run
 
     safe = client.get("/api/targets").json()[0]["safe_name"]
-    rid = _make_run(solved_library, safe, basename="tall2", h=1600, w=200)
+    rid = _make_run(solved_library, safe, basename="tall2", h=2000, w=200)
 
     chip = client.get(
         f"/api/targets/{safe}/stack-runs/{rid}/editor/denoise-suggestion").json()

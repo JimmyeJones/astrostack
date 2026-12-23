@@ -32,10 +32,11 @@ from PIL import Image
 from seestack.io.library import Library
 from seestack.io.project import StackRunRow
 
-# Big enough that the proxy is genuinely decimated (PROXY_MAX_PX is 1500, so this
+# Big enough that the proxy is genuinely decimated (a canvas past PROXY_MAX_PX,
+# 1920, is strided down to 1500 px on its long side, so this
 # strides by 2) — the whole point of the feature is the gap between the two, and a
 # fixture that fits in the proxy cannot exhibit it at all.
-BIG_W, BIG_H = 1600, 900
+BIG_W, BIG_H = 2000, 900
 STEP = 2
 
 

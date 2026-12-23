@@ -1290,6 +1290,21 @@ _DESCRIPTORS: list[dict[str, Any]] = [
              "shared model and keeps colour on extended emission (nebulae like M42 / "
              "Lagoon / North America), where per-channel can leave cyan cores and red "
              "halos. Switch to Luminance for a big diffuse nebula."},
+    {"key": "background_model", "glossary": "background-flattening", "label": "Sky model per sub",
+     "type": "enum", "group": "advanced",
+     "options": ["mesh", "plane", "quadratic"],
+     "option_labels": {"mesh": "Fine grid (standard)",
+                       "plane": "Gentle: tilt only (protects large nebulae)",
+                       "quadratic": "Gentle: tilt and curve"},
+     "depends_on": "background_flatten",
+     "help": "How the sky glow is taken out of each sub before stacking. The standard "
+             "fine grid follows the sky closely, but on a big faint nebula it takes "
+             "most of the nebula away with the sky. 'Tilt only' removes just the "
+             "light-pollution slope, so large nebulae keep their faint outer parts — "
+             "but any darkening towards the corners stays in. 'Tilt and curve' also "
+             "takes out that soft darkening, and keeps a little less of a very big "
+             "nebula. A trial option, off until you choose it from a side-by-side on "
+             "your own targets."},
     {"key": "background_box_size", "glossary": "background-flattening", "label": "Background box size", "type": "int",
      "group": "advanced", "min": 32, "max": 512, "step": 16, "depends_on": "background_flatten",
      "help": "Grid size (px) of the sky model. Smaller follows finer gradients but risks "
@@ -1347,6 +1362,16 @@ _DESCRIPTORS: list[dict[str, Any]] = [
              "neighbours, before the colours are reconstructed. Every other pixel, "
              "including every star, is left exactly as it was. Needs a master dark (or "
              "bias) selected; off by default."},
+    {"key": "learned_hot_pixel_map", "glossary": "hot-pixel", "label": "Find hot pixels from your subs",
+     "type": "bool", "group": "advanced",
+     "help": "No darks needed. The app looks at a sample of this target's subs (up to "
+             "150, spread over your nights) and finds the single pixels that are too "
+             "bright, or stuck dark, in most of them — stars move between subs, a broken "
+             "pixel does not. Those pixels are fixed from their same-colour neighbours "
+             "before the colours are made, so they can't leave coloured specks or "
+             "trails. The list is remembered for this target. If your subs did not move "
+             "on the sky it does nothing, rather than risk touching stars. A trial "
+             "option, off until you choose it from a side-by-side on your own targets."},
     {"key": "color_calibration", "glossary": "colour-calibration", "label": "Color calibration", "type": "bool", "group": "advanced",
      "help": "Balance the stack's colour so a neutral background reads grey, at stack "
              "time. The editor also offers colour calibration, so you can leave this off "

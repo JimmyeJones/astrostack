@@ -3,7 +3,7 @@
 Plain-language notes for each released milestone on the way to AstroStack 1.0.
 The plan is in [`docs/ROADMAP-1.0.md`](docs/ROADMAP-1.0.md).
 
-## 0.516.0 — Safer updates, clearer messages
+## 0.517.0 — Safer updates, clearer messages
 
 Nothing here changes how your pictures look.
 
@@ -29,6 +29,57 @@ Nothing here changes how your pictures look.
   full-size download) are refused while the folders are set up unsafely, like
   the others.
 
+## 0.516.0 — A new "finished" look for Auto, to try
+
+**A new look for the Auto button, switched off until you choose it.** Today Auto
+makes a bright picture that shows everything: a grey, grainy sky, star cores burnt
+to white, and on a big nebula a blue-green sky with pink instead of red. The new
+*finished* look aims at a picture you would hang on the wall:
+
+- the sky sits darker and smoother;
+- bright galaxy cores and stars are held back, so they keep their detail and colour;
+- on a frame that is mostly nebula, the colours are stretched together and anchored
+  on the real dark sky, so the sky stays neutral, the stars stay white and the
+  nebula stays red.
+
+Nothing changes until you turn it on: **Settings → How pictures are made → Auto's
+look → Use the new finished look**. Pictures Auto already made keep their look until
+you press Auto again.
+
+**See both before you pick.** The next time you press **Create a report for
+Claude**, the report includes side-by-side pictures of both looks (today's on the
+left, the new one on the right) on up to five of your own targets: a galaxy, a
+nebula, a big nebula mosaic, a star cluster and a thin one.
+
+**A sharper editor preview.** A single Seestar frame now previews at its full
+size instead of half, so you can see what sharpening does. Big mosaics preview
+exactly as before.
+
+## 0.515.0 — Two picture options to try (both off)
+
+Two new switches for the stacking itself. **Both are off**, so your pictures are
+exactly as before. They will be shown to you side by side on your own targets, and
+one becomes normal only if you pick it. You find both on the **Stack** page under
+**Advanced options** (and in **Settings** for your defaults).
+
+**Sky model per sub → "Gentle: tilt only".** Before stacking, the app takes the sky
+glow out of every sub. Today it does that with a fine grid, which on a big faint
+nebula (North America, Veil, Rosette, M31) takes most of the nebula away with the
+sky. The gentle choice only removes the light-pollution slope, so the faint outer
+parts stay. In tests on made-up subs it kept 70–94 % of a big faint nebula where the
+fine grid kept almost none, and each sub is about ten times quicker to clean. It does
+leave in any darkening towards the corners. "Gentle: tilt and curve" takes that out
+as well, but keeps less of a very big nebula.
+
+**Find hot pixels from your subs.** You have no darks, so stuck-bright pixels
+are only cleaned after the colours are made. By then each one has spread into a
+small coloured blob that leaves a trail across the picture as the sky drifts. With
+this on, the app looks at up to 150 of the target's subs. It finds the single pixels
+that are too bright (or stuck dark) in most of them and fixes them first, from their
+same-colour neighbours. Stars move between subs, so they are not touched. In tests
+it removed about 90 % of the coloured specks. If your subs did not move on the
+sky at all, it does nothing rather than risk touching stars. The list is kept with
+the target, so it is only worked out again when the subs change.
 ## 0.513.0 — Add tonight's subs in minutes
 
 - **New, and off unless you turn it on for a target:** *Add new subs to the last

@@ -301,6 +301,16 @@ class Settings(BaseModel):
     # one-click "Process target", the walk-away auto-edit and "Reprocess
     # everything". Defaults to on so an existing install is unchanged.
     auto_crop_border: bool = True
+    # Which look the one-click Auto edit aims at. Off (the default, and every
+    # existing install) is today's Auto exactly — a bright "screen stretch".
+    # On is the opt-in *finished* look (roadmap M3 items 1-2, built from the
+    # 2026-11-26 editor audit): a darker, smoother sky, bright cores and stars
+    # held back instead of burnt white, and on a frame that is mostly nebula a
+    # linked, dark-sky-anchored stretch that keeps the sky neutral and the
+    # nebula red. It changes the picture, so it stays off until the owner picks
+    # it from the side-by-sides in his "report for Claude" (AGENTS.md §5, §9).
+    # Applies to every Auto path, exactly like ``auto_crop_border``.
+    auto_finished_look: bool = False
     # When an *unattended* stack (watcher auto-stack, one-click "Process target",
     # or library-wide "Reprocess everything") has no calibration masters chosen,
     # auto-bind the library's best *confidently-matching* master dark/flat/bias to
