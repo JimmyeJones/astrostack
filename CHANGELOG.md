@@ -3,6 +3,32 @@
 Plain-language notes for each released milestone on the way to AstroStack 1.0.
 The plan is in [`docs/ROADMAP-1.0.md`](docs/ROADMAP-1.0.md).
 
+## 0.516.0 — Safer updates, clearer messages
+
+Nothing here changes how your pictures look.
+
+- **Updates wait for your jobs.** If a stack or an import is still running, the
+  *App updates* card says so and the button reads **Update anyway**. Before, an
+  update simply stopped a long stack, and it never restarted.
+- **A stuck job is noticed.** If the app's one job queue stops moving for hours, or
+  stops altogether, the Dashboard says so and links to the Jobs page. A job that
+  crashes in an unusual way no longer holds up every job after it.
+- **Going back to an older version is safer.** Update backups now also keep your
+  calibration list and the app's other settings files. Going back to a version too
+  old to read the backup is refused before anything changes. After a restore you are
+  told to re-scan and check History.
+- **Moon & Sun videos can't point the app elsewhere.** A file that only pretends
+  to be a video can no longer make the app open other files or the internet.
+- **The colour-pattern check in the report for Claude no longer mistakes normal
+  lens vignetting for a sensor pattern.** It runs again by itself.
+- **Clearer screens:** a finished job says "Done in 42 min" instead of
+  "stack:Saving 1/1". The menu shows its scrollbar on shorter windows.
+  "Try something new tonight" lists the easiest targets first. The plate-solving
+  notices say what to do in Settings, in plain words.
+- Two more clean-up buttons (deleting a calibration master, clearing the prepared
+  full-size download) are refused while the folders are set up unsafely, like
+  the others.
+
 ## 0.513.0 — Add tonight's subs in minutes
 
 - **New, and off unless you turn it on for a target:** *Add new subs to the last
