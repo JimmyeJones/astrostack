@@ -68,7 +68,7 @@ from webapp import edit_fit_cache
 #: Total bytes of cached arrays, across every slot. One slot holds one
 #: ``(H, W, 3)`` float32 array of the editor's proxy, which
 #: ``seestack.edit.proxy`` caps at 1500×1500 pixels (a canvas up to one S30 frame
-#: is kept whole since v0.514.0; 1500 px on the long side before) — 23 MB
+#: is kept whole since v0.516.0; 1500 px on the long side before) — 23 MB
 #: on the mosaic canvas measured above, 27 MB on the largest square proxy the
 #: editor can build. It is a **byte** budget rather than an entry count because
 #: bytes are what the owner's RAM-capped NAS actually has, and because the one

@@ -466,7 +466,7 @@ _MOSAIC_SUBDIR = "sample_mosaic_subs"
 #
 # 1050×700 is chosen as about the **smallest** 3:2 panel that puts the union
 # canvas past the editor's whole-canvas cap (``seestack.edit.proxy.PROXY_MAX_PX``,
-# 1920 since v0.514.0 — it was 1500, and 900×600 panels landed at 1686×1144 under
+# 1920 since v0.516.0 — it was 1500, and 900×600 panels landed at 1686×1144 under
 # it). It lands at about 1968×1336, i.e. ``proxy_scale`` 2 — the gentlest decimation
 # there is, and the one a run this size actually gets. Going bigger costs
 # stacking time quadratically for no new *kind* of coverage: at scale 2 every
