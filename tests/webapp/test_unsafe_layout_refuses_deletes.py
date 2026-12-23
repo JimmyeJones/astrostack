@@ -110,6 +110,10 @@ def test_merge_is_refused(nested_root, nested_client):
     ("delete", "/api/targets/M_42/stack-runs/1", None),
     ("post", "/api/scan", None),
     ("post", "/api/reprocess-all", None),
+    # Both unlink files the app made, in a tree the nested layout can share
+    # with incoming/ (library/calibration, <data>/exports).
+    ("delete", "/api/calibration/masters/1", None),
+    ("delete", "/api/gallery/pictures-archive", None),
 ])
 def test_other_destructive_endpoints_are_refused(nested_root, nested_client, call):
     method, url, body = call

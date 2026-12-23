@@ -120,3 +120,17 @@ def test_system_reports_each_value_by_what_is_wrong(client, bundled, tmp_path):
     a = astap_for(_HOST_PATH)
     assert a["found"] is False
     assert _HOST_PATH in a["hint"] and "clear it" in a["hint"]
+
+
+def test_a_missing_astap_is_explained_in_plain_words(client, tmp_path, monkeypatch):
+    """No ASTAP anywhere and nothing set: the Settings page shows this hint to a
+    non-technical owner, so it names the in-app box, not an environment variable
+    (full audit 2026-11-26, ux.md bug 7)."""
+    monkeypatch.delenv("SEESTACK_ASTAP_PATH", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    import seestack.solve.astap as astap_mod
+
+    monkeypatch.setattr(astap_mod, "find_astap", lambda *a, **k: None)
+    hint = client.get("/api/system").json()["astap"]["hint"]
+    assert "SEESTACK_ASTAP_PATH" not in hint and "astap_path" not in hint
+    assert "ASTAP path box in Settings" in hint

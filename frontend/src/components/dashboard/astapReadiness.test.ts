@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { astapReadiness, astapReadinessSignature } from "./astapReadiness";
+import { astapNoticeText, astapReadiness, astapReadinessSignature } from "./astapReadiness";
 import type { SystemInfo } from "../../api/client";
 
 function astap(over: Partial<SystemInfo["astap"]> = {}): SystemInfo["astap"] {
@@ -55,5 +55,28 @@ describe("astapReadinessSignature", () => {
     // Dismissing "not found" must not hide a later "found but can't start".
     expect(astapReadinessSignature({ ready: false, kind: "astap", cannotRun: true }))
       .toBe("astap-cannot-run");
+  });
+});
+
+describe("astapNoticeText", () => {
+  it("is null when solving works", () => {
+    expect(astapNoticeText({ ready: true })).toBeNull();
+  });
+
+  it("never says nothing can be stacked, and names the in-app fix", () => {
+    // ux.md bug 7: "required before you can stack anything" on a box with stacks,
+    // and an environment variable on the Settings page.
+    for (const r of [
+      { ready: false, kind: "astap" } as const,
+      { ready: false, kind: "astap", cannotRun: true } as const,
+      { ready: false, kind: "database" } as const,
+    ]) {
+      const t = astapNoticeText(r)!;
+      expect(t.body).not.toMatch(/stack anything/);
+      expect(t.body).not.toMatch(/SEESTACK_ASTAP_PATH|astap_path/);
+      expect(t.body).toMatch(/your pictures so far are not affected/);
+      expect(t.body).toMatch(/Settings → Plate solving/);
+    }
+    expect(astapNoticeText({ ready: false, kind: "astap" })!.title).toBe("Plate-solving isn't set up yet");
   });
 });

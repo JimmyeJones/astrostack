@@ -1256,16 +1256,32 @@ def get_suggested_targets(
     lib_targets = _library_targets(request)
     base["usual_pace_s"] = usual_night_pace_s(lib_targets)
     lib_coords = [(t.ra_deg, t.dec_deg) for t in lib_targets]
-    suggestions = suggest_targets(
+    pool = suggest_targets(
         observer, start,
         library_coords=lib_coords,
         min_altitude_deg=float(min_altitude),
-        limit=_SUGGEST_LIMIT,
+        limit=None,
         horizon=HorizonProfile.from_pairs(settings.horizon_profile),
         field=_frame_field(request),
     )
-    base["suggestions"] = [asdict(s) for s in suggestions]
+    # The card answers "what's an easy thing to point at tonight?", so the
+    # easiest well-placed showpieces lead, one-frame ones before mosaics; the
+    # sort is stable, so within one ease the best-placed still comes first.
+    # Score alone put IC 1805 (challenging, a 5×7 mosaic) at the top of a card
+    # titled "Famous, easy targets" (full audit 2026-11-26, ux.md bug 6).
+    pool.sort(key=_beginner_order)
+    base["suggestions"] = [asdict(s) for s in pool[:_SUGGEST_LIMIT]]
     return base
+
+
+_EASE_RANK = {"easy": 0, "moderate": 1, "challenging": 2}
+
+
+def _beginner_order(s) -> tuple[int, int]:  # noqa: ANN001 — a SuggestedTarget
+    """Sort key for the discovery card: how hard for a Seestar, then whether it
+    needs a mosaic. An object with no verdict sits with the moderate ones."""
+    level = s.difficulty.level if s.difficulty is not None else "moderate"
+    return (_EASE_RANK.get(level, 1), 1 if s.mosaic is not None else 0)
 
 
 def _catalog_object(catalog_id: str):  # noqa: ANN202

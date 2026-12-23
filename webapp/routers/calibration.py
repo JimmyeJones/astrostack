@@ -717,6 +717,9 @@ def set_defect_repair(request: Request,
 @router.delete("/api/calibration/masters/{master_id}")
 def delete_master(master_id: int, request: Request) -> dict[str, Any]:
     settings = deps.get_settings(request)
+    # It unlinks a file under ``library/calibration`` — the tree an unsafe
+    # nested layout can put ``incoming/`` inside (backend.md finding 9).
+    deps.refuse_on_unsafe_layout(settings)
     if not calibration.delete_master(settings.resolved_library_root, master_id):
         raise HTTPException(status_code=404, detail="No such master")
     return {"deleted": master_id}

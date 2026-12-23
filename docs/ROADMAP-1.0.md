@@ -49,7 +49,7 @@ The report answers these questions, each of which decides how a 1.0 item gets bu
 |---|---|---|
 | R1 | **Library inventory:** targets, subs, mosaics and their panel counts, nights, exposure/gain, solve success rate, rejection reasons, duplicate targets (#878), largest canvases | Scale assumptions, duplicate clean-up |
 | R2 | **Hardware and timing:** CPU, cores, RAM, disk free; seconds per sub for the last real stacks (from job history); one timed mini-stack of 50 subs | Real stack times; whether drizzle stays automatic |
-| R3 | **Sensor colour pattern by temperature** (`sensor_pattern_by_temperature` v2) | The colour-blotch fix: one pattern scaled, or one per temperature range |
+| R3 | **Sensor colour pattern by temperature** (`sensor_pattern_by_temperature` v3: vignetting taken out first, 0.517.0) | The colour-blotch fix: one pattern scaled, or one per temperature range |
 | R4 | **Sky falloff / vignetting** (`sky_falloff` v3) | The replacement for the per-frame sky flatten (plane vs a learned flat) |
 | R5 | **Hot-pixel census:** a median of ~200 subs across targets, unaligned | Whether a hot-pixel map learned from his lights is reliable |
 | R6 | **Registration accuracy:** star size in each stack vs in its subs, for his top 10 targets | Whether plate-solve-only alignment is costing sharpness (adds star refinement or not) |
@@ -75,6 +75,9 @@ R1–R7 and R9 ship in **M1**. R8 is re-run at the end of M2 and M3 with the new
    - ✅ Host-header check (0.512.0).
 
    - ✅ deploy-snapshot pruning: the newest 3 kept (owner's OK 2026-11-28; 0.512.4).
+   - ✅ the update waits for running jobs, a job-worker watchdog, an ffmpeg input guard,
+     backups that carry `masters.json`/state JSON and refuse a too-new restore (backend.md
+     #12, #13, #14, #17; 0.517.0).
    The original list:
    - Host-header check, so a web page can't drive a password-less install;
    - password checks no longer run on the main thread for every request;

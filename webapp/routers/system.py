@@ -91,7 +91,10 @@ def _astap_info(settings) -> dict:  # noqa: ANN001
                 "found": False, "path": None, "star_db_found": False,
                 "star_db_dir": None, "star_db_count": 0,
                 "hint": (astap_path_problem(settings.astap_path)
-                         or "ASTAP binary not found. Set astap_path or SEESTACK_ASTAP_PATH."),
+                         or ("The plate-solver (ASTAP) wasn't found. It normally comes "
+                             "with the app; if the ASTAP path box in Settings → Plate solving "
+                             "has something in it, clear it, and if you installed ASTAP "
+                             "yourself, put where it is in that box.")),
             }
 
         db_dir = find_star_db_dir(path)
@@ -428,4 +431,7 @@ def system(request: Request) -> dict:
             "layout_conflict": settings.layout_conflict(),
         },
         "watcher_enabled": settings.watcher_enabled,
+        # Additive: is the single job worker alive, and is its job moving?
+        # (``JobManager.worker_status``; backend.md finding 13.)
+        "worker": deps.get_job_manager(request).worker_status(),
     }

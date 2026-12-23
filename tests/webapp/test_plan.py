@@ -991,8 +991,11 @@ def test_suggest_returns_new_showpieces(client, solved_library):
     sugg = body["suggestions"]
     assert sugg, "expected some new showpieces up on a January night from London"
     assert len(sugg) <= 3
-    scores = [s["score"] for s in sugg]
-    assert scores == sorted(scores, reverse=True)  # best-first
+    # Easiest first, one-frame before mosaic, then best-placed first
+    # (ux.md bug 6) — see test_suggest_leads_with_the_easiest_showpieces.
+    keys = [({"easy": 0, "moderate": 1, "challenging": 2}[s["difficulty"]["level"]],
+             1 if s["mosaic"] else 0, -s["score"]) for s in sugg]
+    assert keys == sorted(keys)
     for s in sugg:
         assert s["blurb"]                      # tells the beginner what it is
         assert s["max_altitude_deg"] > 30.0    # genuinely up
@@ -2174,3 +2177,21 @@ def test_site_reports_the_photos_location_even_while_a_typed_one_wins(
         c.put("/api/settings", json={"site_lat": None, "site_lon": None})
         body = c.get("/api/plan/site").json()
         assert body["location_source"] == "fits"
+
+
+def test_suggest_leads_with_the_easiest_showpieces(client, solved_library):
+    """The card is titled for easy targets, so a challenging mosaic must not lead
+    while an easy one-frame showpiece is up (full audit 2026-11-26, ux.md bug 6:
+    IC 1805, CHALLENGING / NEEDS 5x7 MOSAIC, came first on score alone)."""
+    from seestack.nightplan import Observer, suggest_targets
+
+    client.put("/api/settings", json={"site_lat": 51.5, "site_lon": -0.13})
+    sugg = client.get("/api/plan/suggest", params={"when": JAN_EVENING}).json()["suggestions"]
+    pool = suggest_targets(Observer(lat_deg=51.5, lon_deg=-0.13, elevation_m=0.0),
+                           datetime.fromisoformat(JAN_EVENING), limit=None)
+    easy_single = [t for t in pool if t.difficulty and t.difficulty.level == "easy"
+                   and t.mosaic is None]
+    assert easy_single, "the fixture night needs an easy one-frame showpiece up"
+    assert sugg[0]["difficulty"]["level"] == "easy" and sugg[0]["mosaic"] is None, sugg[0]
+    # On score alone something harder would have led this night.
+    assert pool[0].difficulty.level != "easy" or pool[0].mosaic is not None, pool[0]

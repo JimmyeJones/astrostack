@@ -1368,6 +1368,9 @@ def clear_pictures_archive(request: Request) -> dict:
     an error.
     """
     settings = deps.get_settings(request)
+    # It unlinks files under ``<data>/exports`` — a tree an unsafe nested layout
+    # can put ``incoming/`` inside (backend.md finding 9).
+    deps.refuse_on_unsafe_layout(settings)
     path = picturesarchive.archive_path(settings)
     freed = 0
     removed = False

@@ -2114,6 +2114,40 @@ export function JobError(
   );
 }
 
+function minutesBetween(a: string | null | undefined, b: string | null | undefined): number | null {
+  if (!a || !b) return null;
+  const ms = Date.parse(b) - Date.parse(a);
+  return Number.isFinite(ms) && ms >= 0 ? ms / 60_000 : null;
+}
+
+function plainDuration(min: number): string {
+  if (min < 1) return "under a minute";
+  if (min < 90) return `${Math.round(min)} min`;
+  const h = min / 60;
+  return h < 48 ? `${h.toFixed(h < 10 ? 1 : 0).replace(/\.0$/, "")} h` : `${Math.round(h / 24)} days`;
+}
+
+/** The short line beside a job's name: its current step while it runs, and a
+ *  plain outcome once it has stopped. A finished job used to keep showing the
+ *  engine's last raw step string — "stack:Saving 1/1" (full audit 2026-11-26,
+ *  ux.md bug 5). The engine's `kind:` prefix on a step ("stack:") is dropped
+ *  everywhere: the row already names the job. Pure, so it is tested without
+ *  rendering. */
+export function jobProgressText(
+  job: Pick<Job, "state" | "phase" | "done" | "total" | "started_utc" | "finished_utc">,
+): string {
+  const step = (job.phase ?? "").replace(/^[a-z_]+:(?=\S)/, "");
+  if (job.state === "done") {
+    const min = minutesBetween(job.started_utc, job.finished_utc);
+    return min === null ? "Done" : `Done in ${plainDuration(min)}`;
+  }
+  if (job.state === "running" || job.state === "queued") {
+    return `${step} ${job.total ? `${job.done}/${job.total}` : ""}`.trim();
+  }
+  // Cancelled, failed or interrupted: the badge says which; say where.
+  return step ? `Stopped during “${step.replace(/\s+\d+\/\d+$/, "")}”` : "";
+}
+
 export function JobRow(
   { job, onCancel, eta }: { job: Job; onCancel: () => void; eta?: string | null },
 ) {
@@ -2129,7 +2163,7 @@ export function JobRow(
         </Group>
         <Group>
           <Text size="sm" c="dimmed">
-            {job.phase} {job.total ? `${job.done}/${job.total}` : ""}
+            {jobProgressText(job)}
             {/* Per-step "time left" — shown next to this step's count so it reads
                 unambiguously as the current step, not the whole job. */}
             {job.state === "running" && eta ? ` · ${eta}` : ""}

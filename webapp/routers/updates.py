@@ -131,9 +131,42 @@ def _require_ready(st: dict[str, Any]) -> None:
         raise HTTPException(409, "The helper is already working on a request — wait for it to finish.")
 
 
+def jobs_in_progress(request: Request) -> list[dict[str, Any]]:
+    """The app's own running and queued jobs — what an update or a rollback
+    would stop. ``deploy.sh`` stops the container (10 s grace, then a kill), a
+    running stack is marked interrupted and nothing resumes it, so a 19-hour
+    stack would simply be lost (full audit 2026-11-26, backend.md finding 12)."""
+    jm = deps.get_job_manager(request)
+    live = sorted(jm.active(), key=lambda j: (j.state != "running", j.created_utc or ""))
+    return [{"id": j.id, "kind": j.kind, "target": j.target, "state": j.state,
+             "started_utc": j.started_utc} for j in live]
+
+
+def _what_would_stop(jobs: list[dict[str, Any]]) -> str:
+    first = jobs[0]
+    name = str(first["kind"]).replace("_", " ")
+    if first.get("target"):
+        name += f" of {first['target']}"
+    what = f"the {name} job that is {'running' if first['state'] == 'running' else 'waiting to run'}"
+    rest = len(jobs) - 1
+    if rest:
+        what += f" and {rest} more job{'s' if rest > 1 else ''} after it"
+    return what
+
+
+def _refuse_while_jobs_run(request: Request, force: bool, doing: str) -> None:
+    if force:
+        return
+    jobs = jobs_in_progress(request)
+    if jobs:
+        raise HTTPException(
+            409, f"{doing} now would stop {_what_would_stop(jobs)}, and it would not "
+                 "start again by itself. Wait for it to finish, or choose to go ahead anyway.")
+
+
 @router.get("/api/updates")
 def get_updates(request: Request) -> dict[str, Any]:
-    return update_status(_queue(request))
+    return {**update_status(_queue(request)), "jobs_in_progress": jobs_in_progress(request)}
 
 
 class CheckIn(BaseModel):
@@ -142,6 +175,8 @@ class CheckIn(BaseModel):
 
 class ApplyIn(BaseModel):
     version: str
+    #: Go ahead although jobs are running or queued (the card's "Update anyway").
+    force: bool = False
 
 
 @router.post("/api/updates/check")
@@ -160,12 +195,15 @@ def apply_update(body: ApplyIn, request: Request) -> dict[str, Any]:
         raise HTTPException(409, "There is no newer tested version to install — press Check for updates first.")
     if body.version != (st["available"] or {}).get("version"):
         raise HTTPException(409, "The version on offer changed — reload this page and check again.")
+    _refuse_while_jobs_run(request, body.force, "Updating")
     return _write_request(q, {"action": "update"})
 
 
 class RollbackIn(BaseModel):
     restore_data: bool = False
     confirm: str | None = None
+    #: Go ahead although jobs are running or queued.
+    force: bool = False
 
 
 @router.post("/api/updates/rollback")
@@ -181,6 +219,7 @@ def rollback_update(body: RollbackIn, request: Request) -> dict[str, Any]:
                                  "so going back also restores the backup taken before the update.")
     if body.restore_data and body.confirm != "RESTORE":
         raise HTTPException(400, "Type RESTORE to confirm restoring the backup.")
+    _refuse_while_jobs_run(request, body.force, "Going back")
     req: dict[str, Any] = {"action": "rollback", "restore_data": body.restore_data}
     if body.restore_data:
         req["confirm"] = "RESTORE"

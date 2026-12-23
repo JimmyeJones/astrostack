@@ -158,3 +158,86 @@ def test_a_folder_the_app_replaced_with_a_link_stops_the_restore(tmp_path: Path)
     assert list(host.rglob("*")) == []
     assert (data / "state" / "config.json").read_text() == '{"auto_stack": false}'   # nothing restored
     assert (data / "state" / "jobs.sqlite-wal").exists()                            # nothing deleted
+
+
+# --- what else a restore must carry, and when it must refuse -------------------
+# (full audit 2026-11-26, backend.md finding 17)
+
+def _sqlite(p: Path, user_version: int) -> Path:
+    import sqlite3
+
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.unlink(missing_ok=True)
+    conn = sqlite3.connect(p)
+    conn.execute("CREATE TABLE t (x)")
+    conn.execute(f"PRAGMA user_version = {int(user_version)}")
+    conn.commit()
+    conn.close()
+    return p
+
+
+def _tar(archive: Path, src: Path, rels) -> Path:
+    with tarfile.open(archive, "w:gz") as tf:
+        for rel in rels:
+            tf.add(src / rel, arcname=rel)
+    return archive
+
+
+def test_the_calibration_registry_and_state_json_come_back_but_not_the_update_queue(tmp_path: Path) -> None:
+    src = tmp_path / "at-backup"
+    _state_at_backup(src)
+    _write(src / "library" / "calibration" / "masters.json", '[{"id": 1}]')
+    _write(src / "state" / "my_map.json", '{"v": 1}')
+    _write(src / "state" / "diagnostics" / "sky_falloff.json", '{"v": 1}')
+    _write(src / "state" / "updater" / "request.json", '{"action": "update"}')
+    data = tmp_path / "astro"
+    _state_at_backup(data)
+    _after_update(data)
+    _write(data / "library" / "calibration" / "masters.json", '[{"id": 1}, {"id": 2}]')
+    for top in ("library", "state"):   # a ZFS snapshot holds everything
+        shutil.copytree(src / top, data / ".zfs" / "snapshot" / "snap" / top)
+
+    r = _run(data, "tank/astro@snap")
+
+    assert r.returncode == 0, r.stderr
+    _assert_restored(data)
+    assert (data / "library" / "calibration" / "masters.json").read_text() == '[{"id": 1}]'
+    assert (data / "state" / "my_map.json").read_text() == '{"v": 1}'
+    assert (data / "state" / "diagnostics" / "sky_falloff.json").read_text() == '{"v": 1}'
+    # The helper's queue is never put back: an old request would start an update.
+    assert not (data / "state" / "updater" / "request.json").exists()
+    assert "re-scan and check History" in r.stdout
+
+
+def test_a_backup_newer_than_the_version_going_back_to_is_refused(tmp_path: Path) -> None:
+    src = tmp_path / "at-backup"
+    _sqlite(src / "library" / "library.sqlite", 5)
+    _sqlite(src / "library" / "targets" / "M_42" / "project.sqlite", 22)
+    _write(src / "state" / "config.json", '{"auto_stack": false}')
+    archive = _tar(tmp_path / "b.tar.gz", src, ("library/library.sqlite",
+                   "library/targets/M_42/project.sqlite", "state/config.json"))
+    data = tmp_path / "astro"
+    _after_update(data)
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True)
+
+    # Going back to a version that reads target databases up to format 21.
+    for args in (("--check", str(data), str(archive), "21", "5"), (str(data), str(archive), "21", "5")):
+        r = run(*args)
+        assert r.returncode != 0, r.stdout
+        assert "made by a newer version" in r.stderr and "format 22" in r.stderr
+        assert (data / "library" / "library.sqlite").read_text() == "library v2"   # untouched
+        assert (data / "library" / "library.sqlite-wal").exists()
+    # The library database alone being too new is refused the same way.
+    r = run("--check", str(data), str(archive), "22", "4")
+    assert r.returncode != 0 and "library database" in r.stderr
+
+    # A version that can read it: the check passes and writes nothing ...
+    r = run("--check", str(data), str(archive), "22", "5")
+    assert r.returncode == 0, r.stderr
+    assert (data / "library" / "library.sqlite").read_text() == "library v2"
+    # ... and the restore goes ahead.
+    r = run(str(data), str(archive), "22", "5")
+    assert r.returncode == 0, r.stderr
+    assert (data / "state" / "config.json").read_text() == '{"auto_stack": false}'

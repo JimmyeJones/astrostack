@@ -45,6 +45,24 @@ DECODE_STALL_TIMEOUT_S = 300.0
 #: How often the decode watchdog looks at ``should_cancel`` and the stall clock.
 _WATCHDOG_POLL_S = 0.25
 
+#: Put before the ``-i``/path of **every** ffmpeg and ffprobe run on a user's file.
+#:
+#: A capture is whatever landed in a ``*_video/`` folder, so it is untrusted.
+#: Without these, a playlist-style file with a video extension (an ``ffconcat``
+#: or HLS list named ``clip.mp4``) makes ffmpeg follow the paths or URLs inside
+#: it: other local files, or the network — and the app stays offline (AGENTS.md
+#: §1; full audit 2026-11-26, backend.md finding 14). Measured on ffmpeg 6.1:
+#: ``-protocol_whitelist file`` alone stops a URL but not an ``ffconcat`` list
+#: of local files, so the demuxers are limited too, to the containers
+#: :data:`seestack.video.discover.VIDEO_EXTENSIONS` name (``.mp4``/``.mov``/
+#: ``.m4v`` → mov, ``.avi`` → avi, ``.mkv`` → matroska). The input is always a
+#: plain path, so ``file`` is the only protocol it needs; the decoder's output
+#: (``-`` → stdout) is not an input and is unaffected.
+INPUT_GUARD: tuple[str, ...] = (
+    "-protocol_whitelist", "file",
+    "-format_whitelist", "mov,avi,matroska",
+)
+
 
 class VideoStackCancelled(RuntimeError):
     """Raised when a video job's ``should_cancel`` goes true.
@@ -144,6 +162,7 @@ def probe_video(path: str | Path) -> VideoInfo:
         "stream=width,height,nb_frames,avg_frame_rate,duration,pix_fmt",
         "-show_entries", "format=duration",
         "-of", "json",
+        *INPUT_GUARD,
         str(path),
     ]
     try:
@@ -441,7 +460,7 @@ def iter_frames(
     # rotated, ``height × width``, while the probe still says ``width × height``
     # — the same byte count, so every frame below reshaped into streaks with no
     # error. The coded orientation is the one the probe and the CFA phase assume.
-    cmd = [exe, "-v", "error", "-nostdin", "-noautorotate", "-i", str(path)]
+    cmd = [exe, "-v", "error", "-nostdin", "-noautorotate", *INPUT_GUARD, "-i", str(path)]
     if stride > 1:
         cmd += ["-vf", f"select=not(mod(n\\,{stride}))", "-vsync", "0"]
     cmd += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"]

@@ -10,7 +10,7 @@ import {
   bootstrapStarMatchedCount,
   starMatchedNote, buildMasterSummary, friendlyJobError, jobHeaderNote,
   jobTempNote,
-  jobKindLabel,
+  jobKindLabel, jobProgressText,
   calibrationMismatchNote, heldForFilesLine, heldForSubsLine,
   heldSettlingLine, missingSubsNote,
   readErrorsNote,
@@ -1517,6 +1517,45 @@ describe("JobRow time-left estimate", () => {
     // A stale eta must not leak onto a job that isn't running.
     renderRow(mkJob({ state: "queued", phase: "", done: 0, total: 0 }), "~5 min left");
     expect(screen.queryByText(/left/)).not.toBeInTheDocument();
+  });
+});
+
+describe("jobProgressText", () => {
+  const base = { done: 0, total: 0, started_utc: null, finished_utc: null };
+
+  it("says a finished job is done, and how long it took, not its last raw step", () => {
+    // The audit's row: a done stack still read "stack:Saving 1/1".
+    expect(jobProgressText({ ...base, state: "done", phase: "stack:Saving", done: 1, total: 1,
+      started_utc: "2026-12-01T20:00:00Z", finished_utc: "2026-12-01T20:42:10Z" })).toBe("Done in 42 min");
+    expect(jobProgressText({ ...base, state: "done", phase: "stack:Saving", done: 1, total: 1 })).toBe("Done");
+    expect(jobProgressText({ ...base, state: "done", phase: "",
+      started_utc: "2026-12-01T20:00:00Z", finished_utc: "2026-12-02T15:00:00Z" })).toBe("Done in 19 h");
+  });
+
+  it("shows a running step without the engine's kind prefix", () => {
+    expect(jobProgressText({ ...base, state: "running", phase: "stack:Aligning", done: 3, total: 10 }))
+      .toBe("Aligning 3/10");
+    expect(jobProgressText({ ...base, state: "running", phase: "aligning", done: 40, total: 100 }))
+      .toBe("aligning 40/100");
+    expect(jobProgressText({ ...base, state: "queued", phase: "" })).toBe("");
+  });
+
+  it("says where a stopped job stopped", () => {
+    expect(jobProgressText({ ...base, state: "cancelled", phase: "stack:Rejecting", done: 5, total: 9 }))
+      .toBe("Stopped during “Rejecting”");
+    expect(jobProgressText({ ...base, state: "error", phase: "" })).toBe("");
+  });
+
+  it("puts the plain line on a finished row", () => {
+    render(
+      <MantineProvider>
+        <MemoryRouter>
+          <JobRow onCancel={() => {}} job={mkJob({ state: "done", phase: "stack:Saving", done: 1, total: 1 })} />
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+    expect(screen.queryByText(/stack:Saving/)).toBeNull();
+    expect(screen.getByText("Done")).toBeTruthy();
   });
 });
 
