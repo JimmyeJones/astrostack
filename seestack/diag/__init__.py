@@ -108,6 +108,7 @@ def registry() -> list[Diagnostic]:
         filter_card,
         hot_pixels,
         library_inventory,
+        look_compare,
         machine_speed,
         mosaic_hints,
         registration_sharpness,
@@ -119,7 +120,7 @@ def registry() -> list[Diagnostic]:
     return [library_inventory.DIAGNOSTIC, machine_speed.DIAGNOSTIC,
             sensor_pattern.DIAGNOSTIC, filter_card.DIAGNOSTIC, mosaic_hints.DIAGNOSTIC,
             sky_falloff.DIAGNOSTIC, twin_overcount.DIAGNOSTIC, hot_pixels.DIAGNOSTIC,
-            registration_sharpness.DIAGNOSTIC]
+            registration_sharpness.DIAGNOSTIC, look_compare.DIAGNOSTIC]
 
 
 # A host or container path, a Windows path, or two decimals that could be a

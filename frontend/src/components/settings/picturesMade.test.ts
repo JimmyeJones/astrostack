@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  calibrationCard, drizzleCard, outliersCard, PICTURE_CARD_FIELDS, pictureCards,
+  calibrationCard, drizzleCard, lookCard, outliersCard, PICTURE_CARD_FIELDS, pictureCards,
   REJECT_KEYS, savedRejection, trimCard,
 } from "./picturesMade";
 import { HINTS } from "../../routes/Settings";
 
-describe("How pictures are made — the four cards", () => {
-  it("are the spec's four, in its order, each on a real labelled setting", () => {
+describe("How pictures are made — the cards", () => {
+  it("are the spec's four, in its order, then Auto's look — each on a real labelled setting", () => {
     const cards = pictureCards({});
-    expect(cards.map((c) => c.id)).toEqual(["outliers", "drizzle", "trim", "calibration"]);
+    expect(cards.map((c) => c.id)).toEqual(["outliers", "drizzle", "trim", "calibration", "look"]);
     for (const c of cards) {
       // Every switch is one of the page's registered settings, so `lbl()` stamps
       // it and the "nothing was removed" guard can see it.
@@ -34,6 +34,21 @@ describe("How pictures are made — the four cards", () => {
     expect(driz.value).toBe("Automatic when it pays off");
     expect(trim.value).toBe("On");
     expect(cal.value).toBe("Only when I pick them");
+  });
+});
+
+describe("Auto's look — Settings.auto_finished_look, off by default", () => {
+  it("reads as the classic look on a fresh install and on an old config", () => {
+    expect(lookCard({}).checked).toBe(false);
+    expect(lookCard({}).value).toBe("Classic (as before)");
+    expect(lookCard({ auto_finished_look: false }).checked).toBe(false);
+  });
+
+  it("is on only when the owner switched it on", () => {
+    const c = lookCard({ auto_finished_look: true });
+    expect(c.checked).toBe(true);
+    expect(c.value).toBe("Finished (new)");
+    expect(c.field).toBe("auto_finished_look");
   });
 });
 

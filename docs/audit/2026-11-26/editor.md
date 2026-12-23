@@ -86,3 +86,33 @@ Not a defect, but worth knowing: `level_by_coverage` smooths offsets across cove
 - **Mosaic trim:** Auto's crop removed about 15 % and left no uncovered pixels.
 
 Not covered: `Editor.tsx` was only skimmed (one 3,100-line component, 43 queries/mutations, 21 ops, 49 parameters; Auto-process is one click from the header). I did not run the browser, the `_auto_edit_process_run` job path, or the taste-profile code.
+
+## 5. Follow-up: the opt-in "finished" look (v0.516.0)
+
+Items 1, 2 and 5 above were built as an **opt-in** Auto look (`Settings.auto_finished_look`,
+off by default; `presets.finished_auto_knobs`, `seestack/edit/finished_look.py`), pending the
+owner's pick from the side-by-sides in his report (`seestack/diag/look_compare.py`). The
+audit's scenes were rebuilt as `tests/lookscenes.py` (its scratch scripts did not survive);
+numbers from `seestack/edit/look_metrics.py` (0–255 levels), pinned by
+`tests/test_finished_look.py`:
+
+| Scene | Look | Sky | Grain L / per-ch | White star peaks | Blown | True-sky RGB | Star R/G, B/G | Hα region RGB |
+|---|---|---|---|---|---|---|---|---|
+| galaxy | classic | 44 | 17.3 / 27.6 | 63 % | 0.076 % | 49/47/50 | 0.99, 0.99 | – |
+| galaxy | finished | 22 | 7.3 / 11.7 | 0 % | 0 % | 26/25/26 | 0.98, 0.98 | – |
+| nebula | classic | 19 | 9.3 / 8.9 | 0 % | 0 % | 21/26/30 | 0.92, 1.01 | 111/50/42 |
+| nebula | finished | 25 | 10.0 / 12.4 | 0 % | 0 % | 29/24/26 | 1.00, 0.99 | 193/65/52 |
+| cluster | classic | 47 | 20.5 / 32.7 | 100 % | 0.361 % | 50/48/50 | 0.99, 0.99 | – |
+| cluster | finished | 25 | 9.5 / 15.2 | 0 % | 0 % | 27/26/27 | 0.99, 0.99 | – |
+
+Pictures (classic left, finished right; whole frame on top, a 1:1 crop below):
+`img/auto-finished-look-galaxy.jpg`, `img/auto-finished-look-nebula.jpg`,
+`img/auto-finished-look-cluster.jpg`.
+
+Two findings the audit did not have. Defect 6's tint does not come from the display-space
+shoulder but from the per-channel knee under per-channel midtones; a luminance shoulder on the
+per-channel stretch measured *worse* (nebula star R/G 0.54 against 0.70), so the hand-set knob
+is unchanged and the finished look gets tint-free highlights from the linked stretch instead.
+And the shipped gradient fit's error on a nebula-filled frame is spatial (true-sky red about
+−10 to −40 ×1e-4 across the frame's thirds, σ ≈ 9e-4), so no per-channel offset can fix it;
+the finished look fits a lower envelope through the real sky instead.

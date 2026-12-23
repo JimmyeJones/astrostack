@@ -458,10 +458,28 @@ def _auto_measure_grain_ratio(project_dir: Path, run, scale: float) -> float | N
         return None
 
 
+def auto_look_for(settings) -> str:  # noqa: ANN001
+    """The Auto look the owner's settings ask for: ``presets.LOOK_FINISHED`` when
+    ``auto_finished_look`` is on, else ``presets.LOOK_CLASSIC`` (today's Auto).
+    A settings object without the field (an older one) reads as classic."""
+    return (presets_mod.LOOK_FINISHED if bool(getattr(settings, "auto_finished_look", False))
+            else presets_mod.LOOK_CLASSIC)
+
+
+def auto_look_kwargs(settings) -> dict:  # noqa: ANN001
+    """``{"look": "finished"}`` when the finished look is on, else ``{}`` — so a
+    classic Auto call is exactly the call it always was (the hands-off chains'
+    ``_auto_edit_process_run`` keeps its historical signature for every caller
+    and test that does not opt in)."""
+    look = auto_look_for(settings)
+    return {} if look == presets_mod.LOOK_CLASSIC else {"look": look}
+
+
 def build_auto_recipe_for_run(project_dir: Path, run, median_fwhm: float | None,
                               prefs: dict | None = None,
                               auto_crop: bool = True, runs=None,
-                              catalog_family: str | None = None) -> Recipe:
+                              catalog_family: str | None = None,
+                              look: str = presets_mod.LOOK_CLASSIC) -> Recipe:
     """The one-click Auto recipe for a run, built from its own proxy — the same
     logic the ``…/editor/auto`` endpoint serves, factored out so the one-click
     "Process target" job can chain an auto-edit onto the stack it just produced
@@ -488,7 +506,10 @@ def build_auto_recipe_for_run(project_dir: Path, run, median_fwhm: float | None,
 
     ``catalog_family`` is :func:`target_catalog_family` for the run's target: the
     taste bucket Auto reads is vetoed by it exactly as the bucket a tap is filed
-    in is (:func:`classify_run_measured`)."""
+    in is (:func:`classify_run_measured`).
+
+    ``look`` is the owner's Auto look (:func:`auto_look_for`); the default is
+    today's Auto, byte-for-byte."""
     rgb, scale = get_proxy(project_dir, run.id, run.fits_path)
     is_mosaic = _run_is_mosaic(run, load=True)
     trim = _trim_rect_for_run(run) if is_mosaic else None
@@ -498,7 +519,7 @@ def build_auto_recipe_for_run(project_dir: Path, run, median_fwhm: float | None,
         coverage=_auto_measure_coverage(run, scale, is_mosaic),
         proxy_scale=scale,
         grain_ratio=_auto_measure_grain_ratio(project_dir, run, scale),
-        catalog_family=catalog_family)
+        catalog_family=catalog_family, look=look)
 
 
 def build_auto_analysis_for_run(project_dir: Path, run, median_fwhm: float | None,
@@ -2968,6 +2989,7 @@ async def _auto_crop_pref(request: Request) -> bool:
 async def auto_process(safe: str, run_id: int, request: Request) -> dict:
     project_dir, run = _run_info(request, safe, run_id)
     auto_crop = await _auto_crop_pref(request)
+    look = auto_look_for(deps.get_settings(request))
     # The target's median star FWHM sizes the auto sharpen radius to the data
     # (same conversion as the sharpen-from-stars button), not a fixed guess.
     lib, proj = deps.open_target_project(request, safe)
@@ -2993,7 +3015,7 @@ async def auto_process(safe: str, run_id: int, request: Request) -> dict:
         return build_auto_recipe_for_run(
             project_dir, run, median_fwhm, prefs=prefs,
             auto_crop=auto_crop, runs=runs,
-            catalog_family=catalog_family).to_dict()
+            catalog_family=catalog_family, look=look).to_dict()
 
     return await run_in_threadpool(work)
 

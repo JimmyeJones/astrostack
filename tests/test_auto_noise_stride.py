@@ -299,7 +299,7 @@ def test_the_grain_ratio_is_measured_once_per_run_and_cached(tmp_path, monkeypat
     per click."""
     from seestack.edit import proxy as proxy_mod
 
-    full = _stacked_scene(h=1600, w=400)
+    full = _stacked_scene(h=2000, w=400)
     path = _write_master(tmp_path / "stack.fits", full)
     project = tmp_path / "project"
     _rgb, scale = proxy_mod.get_proxy(project, 7, path)
@@ -334,7 +334,7 @@ def test_the_grain_ratio_still_answers_without_a_sidecar(tmp_path):
     (and with an unwritable sidecar) the factor is simply measured."""
     from seestack.edit import proxy as proxy_mod
 
-    full = _stacked_scene(h=1600, w=400)
+    full = _stacked_scene(h=2000, w=400)
     path = _write_master(tmp_path / "stack.fits", full)
     ratio = proxy_mod.cached_source_grain_ratio(tmp_path / "nothing-here", 1,
                                                 path, 2)

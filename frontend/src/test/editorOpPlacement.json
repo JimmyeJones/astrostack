@@ -5,6 +5,11 @@
       "group": "advanced",
       "type": "int"
     },
+    "dark_sky_anchor": {
+      "depends_on": null,
+      "group": "advanced",
+      "type": "bool"
+    },
     "detect_sigma": {
       "depends_on": null,
       "group": "advanced",
@@ -252,6 +257,11 @@
       "depends_on": null,
       "group": "advanced",
       "type": "float"
+    },
+    "linked": {
+      "depends_on": "mode=stf",
+      "group": "advanced",
+      "type": "bool"
     },
     "mode": {
       "depends_on": null,
