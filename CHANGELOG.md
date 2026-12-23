@@ -3,6 +3,32 @@
 Plain-language notes for each released milestone on the way to AstroStack 1.0.
 The plan is in [`docs/ROADMAP-1.0.md`](docs/ROADMAP-1.0.md).
 
+## 0.514.0 — A new "finished" look for Auto, to try
+
+**A new look for the Auto button, switched off until you choose it.** Today Auto
+makes a bright picture that shows everything: a grey, grainy sky, star cores burnt
+to white, and on a big nebula a blue-green sky with pink instead of red. The new
+*finished* look aims at a picture you would hang on the wall:
+
+- the sky sits darker and smoother;
+- bright galaxy cores and stars are held back, so they keep their detail and colour;
+- on a frame that is mostly nebula, the colours are stretched together and anchored
+  on the real dark sky, so the sky stays neutral, the stars stay white and the
+  nebula stays red.
+
+Nothing changes until you turn it on: **Settings → How pictures are made → Auto's
+look → Use the new finished look**. Pictures Auto already made keep their look until
+you press Auto again.
+
+**See both before you pick.** The next time you press **Create a report for
+Claude**, the report includes side-by-side pictures of both looks (today's on the
+left, the new one on the right) on up to five of your own targets: a galaxy, a
+nebula, a big nebula mosaic, a star cluster and a thin one.
+
+**A sharper editor preview.** A single Seestar frame now previews at its full
+size instead of half, so you can see what sharpening does. Big mosaics preview
+exactly as before.
+
 ## 0.512.4 — Tidier updates and a shorter menu
 
 **Updates keep only the newest 3 backups.** Each update still backs up your data

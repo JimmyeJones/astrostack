@@ -115,14 +115,18 @@ confirm it finds the scope.
 **His check:** look at R8's side-by-sides on his 5 targets and pick old or new.
 
 ### M3 — Auto makes a finished picture (picture quality, part 2)
-1. **Auto aims at a finished look:**
+1. ✅ built, opt-in, awaiting his pick (0.514.0: Settings → How pictures are made →
+   "Auto's look"; side-by-sides in his next report, `seestack/diag/look_compare.py`)
+   **Auto aims at a finished look:**
    - sky ≈ 0.10 instead of 0.14–0.24;
    - "Hold back highlights" on (in tests: grain halved, white-clipped stars 72 % → 0 %).
-2. **Correct colour:** a linked, sky-anchored stretch, and stop the gradient step undoing the
+2. ✅ built, opt-in, awaiting his pick (0.514.0, same switch; on nebula-filled frames only)
+   **Correct colour:** a linked, sky-anchored stretch, and stop the gradient step undoing the
    star colour calibration. Fixes the teal sky, cyan stars and washed-out red nebula.
 3. **Mosaics:** fix the panel levelling that creates seams on nebula-filled mosaics, and apply
    noise reduction more strongly on thin panels.
-4. **Editor preview** at full single-field resolution (today it shows half).
+4. ✅ (0.514.0; preview only, not exports — mosaics keep their old stride) **Editor preview**
+   at full single-field resolution (today it shows half).
 5. **Moon & Sun:**
    - fix the drizzle mesh on flickering frames;
    - fix the partial-phase Moon alignment.
