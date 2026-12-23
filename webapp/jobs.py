@@ -34,6 +34,11 @@ JobFn = Callable[["Job"], dict[str, Any] | None]
 
 _TERMINAL = {"done", "error", "cancelled", "interrupted"}
 _PROGRESS_FLUSH_S = 1.5
+#: A running job whose progress has not moved for this long is reported as
+#: stuck (``JobManager.worker_status``). Generous on purpose: one phase of a
+#: very big stack can take a long while between progress steps, and a false
+#: "stuck" would only worry the owner.
+STUCK_AFTER_S = 3 * 3600
 
 
 def _utc() -> str:
@@ -182,12 +187,18 @@ class Job:
     auto_drizzle: dict[str, Any] | None = None
     _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
     _last_flush: float = field(default=0.0, repr=False)
+    #: ``time.monotonic()`` when the worker started this job, and when its
+    #: progress last moved — what ``JobManager.worker_status`` reports.
+    _started_mono: float | None = field(default=None, repr=False)
+    _progress_mono: float | None = field(default=None, repr=False)
 
     # ---- callbacks handed to the engine --------------------------------
     def cancel_requested(self) -> bool:
         return self._cancel.is_set()
 
     def set_progress(self, phase: str, done: int, total: int, detail: str = "") -> None:
+        if (phase, done, total) != (self.phase, self.done, self.total):
+            self._progress_mono = time.monotonic()
         self.phase = phase
         self.done = done
         self.total = total
@@ -216,6 +227,8 @@ class JobManager:
         self._lock = threading.RLock()
         self._worker: threading.Thread | None = None
         self._stop = threading.Event()
+        #: The job the worker is running right now (``None`` between jobs).
+        self._current: Job | None = None
         self._init_db()
         self._recover_interrupted()
 
@@ -510,6 +523,27 @@ class JobManager:
             job._last_flush = now
             self._persist(job)
 
+    def worker_status(self, now: float | None = None) -> dict[str, Any]:
+        """Is the single job worker alive, and is the job it runs moving?
+
+        ``current`` is ``None`` between jobs; otherwise it gives how long the
+        job has run and how long since its progress last moved, both in
+        seconds, and ``stuck`` once that is :data:`STUCK_AFTER_S` or more (full
+        audit 2026-11-26, backend.md finding 13). ``/api/system`` serves it."""
+        now = time.monotonic() if now is None else now
+        alive = bool(self._worker and self._worker.is_alive()) and not self._stop.is_set()
+        job = self._current
+        current = None
+        if job is not None and job._started_mono is not None:
+            since = now - (job._progress_mono or job._started_mono)
+            current = {
+                "id": job.id, "kind": job.kind, "target": job.target,
+                "running_s": round(now - job._started_mono),
+                "since_progress_s": round(since),
+                "stuck": since >= STUCK_AFTER_S,
+            }
+        return {"alive": alive, "current": current}
+
     # ---- worker loop ----------------------------------------------------
 
     def _run(self) -> None:
@@ -528,7 +562,9 @@ class JobManager:
                 if job.state == "cancelled":  # cancelled while queued
                     continue
                 job.started_utc = _utc()
+                job._started_mono = job._progress_mono = time.monotonic()
                 job.state = "running"
+                self._current = job
             self._persist(job)
             try:
                 result = fn(job)
@@ -558,8 +594,26 @@ class JobManager:
                 job.state = "error"
                 job.error = f"{type(exc).__name__}: {exc}"
                 job.error_kind = classify_job_error(exc)
+            except BaseException as exc:
+                # ``SystemExit`` / ``KeyboardInterrupt`` / a ``BaseException``
+                # subclass from a library. Uncaught, it ended this thread with the
+                # job left ``running`` and every later job ``queued`` for ever,
+                # while /api/health stayed green (full audit 2026-11-26,
+                # backend.md finding 13). Only a real stop re-raises.
+                if self._stop.is_set():
+                    job.state = "interrupted"
+                    job.error = "The app was shutting down while this job ran."
+                    raise
+                log.error("job %s (%s) ended abruptly: %r", job.id, job.kind, exc)
+                job.state = "error"
+                job.error = (f"This job stopped unexpectedly ({type(exc).__name__}). "
+                             "It was ended so the jobs after it could run; "
+                             "you can start it again.")
+                job.error_kind = None
             finally:
                 job.finished_utc = _utc()
+                with self._lock:
+                    self._current = None
                 self._persist(job)
                 self._evict_old()
 

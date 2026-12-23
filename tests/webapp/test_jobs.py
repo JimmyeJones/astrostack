@@ -520,3 +520,71 @@ def test_the_restart_notes_are_never_read_as_a_plate_solve_problem():
     # A real plate-solve refusal is still a plate-solve refusal.
     assert classify_error_message(
         "no accepted, plate-solved frames to stack") == "no_solved_frames"
+
+
+# --- the worker survives a BaseException, and says whether it is moving -------
+# (full audit 2026-11-26, backend.md finding 13)
+
+@pytest.mark.parametrize("exc", [SystemExit(3), KeyboardInterrupt(), GeneratorExit()])
+def test_a_base_exception_fails_only_its_own_job_and_the_queue_keeps_moving(tmp_path, exc):
+    jm = JobManager(tmp_path / "jobs.sqlite")
+    jm.start()
+    try:
+        def bad(job: Job):
+            raise exc
+
+        def good(job: Job):
+            return {"ok": True}
+
+        first = jm.submit("test", bad)
+        second = jm.submit("test", good)
+        assert _wait(lambda: jm.get(second.id).state == "done", timeout=10), jm.get(second.id).state
+        failed = jm.get(first.id)
+        assert failed.state == "error"
+        assert "stopped unexpectedly" in failed.error and type(exc).__name__ in failed.error
+        assert jm.worker_status()["alive"] is True
+    finally:
+        jm.stop()
+
+
+def test_worker_status_reports_running_time_and_time_since_progress(tmp_path):
+    from webapp.jobs import STUCK_AFTER_S
+
+    jm = JobManager(tmp_path / "jobs.sqlite")
+    assert jm.worker_status() == {"alive": False, "current": None}
+    jm.start()
+    release = threading.Event()
+    try:
+        def body(job: Job):
+            job.set_progress("reading", 1, 10)
+            release.wait(10)
+            return {"ok": True}
+
+        job = jm.submit("stack", body, target="M_42")
+        assert _wait(lambda: (jm.worker_status()["current"] or {}).get("id") == job.id)
+        st = jm.worker_status()
+        assert st["alive"] is True
+        cur = st["current"]
+        assert (cur["kind"], cur["target"], cur["stuck"]) == ("stack", "M_42", False)
+        # Four hours on, with no step since: reported as stuck.
+        later = jm.worker_status(now=time.monotonic() + STUCK_AFTER_S + 60)["current"]
+        assert later["stuck"] is True and later["since_progress_s"] >= STUCK_AFTER_S
+        assert later["running_s"] >= STUCK_AFTER_S
+        # Progress moving again resets the clock; repeating the same step does not.
+        live = jm._current
+        mono = live._progress_mono
+        live.set_progress("reading", 1, 10)
+        assert live._progress_mono == mono
+        live.set_progress("reading", 2, 10)
+        assert live._progress_mono > mono
+        release.set()
+        assert _wait(lambda: jm.worker_status()["current"] is None)
+    finally:
+        release.set()
+        jm.stop()
+
+
+def test_system_endpoint_serves_the_worker_status(client):
+    w = client.get("/api/system").json()["worker"]
+    assert w["alive"] is True
+    assert "current" in w

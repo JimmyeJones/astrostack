@@ -428,4 +428,7 @@ def system(request: Request) -> dict:
             "layout_conflict": settings.layout_conflict(),
         },
         "watcher_enabled": settings.watcher_enabled,
+        # Additive: is the single job worker alive, and is its job moving?
+        # (``JobManager.worker_status``; backend.md finding 13.)
+        "worker": deps.get_job_manager(request).worker_status(),
     }

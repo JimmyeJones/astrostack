@@ -2949,6 +2949,15 @@ export interface SystemInfo {
     layout_conflict?: string | null;
   };
   watcher_enabled: boolean;
+  /** The single job worker: alive, and how long its job has gone without
+   *  progress (seconds). Additive; absent on an older backend. */
+  worker?: {
+    alive: boolean;
+    current: {
+      id: string; kind: string; target: string | null;
+      running_s: number; since_progress_s: number; stuck: boolean;
+    } | null;
+  };
 }
 
 export type Settings = Record<string, unknown> & {

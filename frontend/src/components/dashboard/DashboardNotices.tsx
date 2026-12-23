@@ -9,6 +9,7 @@ import { NoticeBoard, NOTICE_PRIORITY } from "../NoticeBoard";
 import { ClosingSeasonNote } from "../ClosingSeasonNote";
 import { astapReadiness, astapReadinessSignature } from "./astapReadiness";
 import { folderNoticeText, folderReadiness, folderReadinessSignature } from "./folderReadiness";
+import { workerNotice } from "./workerHealth";
 import { MissingFilesNote } from "./MissingFilesNote";
 import { IncomingLagNote } from "./IncomingLagNote";
 import { StuckImportNote } from "./StuckImportNote";
@@ -47,6 +48,7 @@ export function DashboardNotices() {
   const folders = folderReadiness(system.data?.folders);
   const astapSig = astapReadinessSignature(solve);
   const folderSig = folderReadinessSignature(folders);
+  const worker = workerNotice(system.data?.worker);
 
   return (
     // `display: contents`: the board keeps its own spacing and place on the page;
@@ -71,6 +73,18 @@ export function DashboardNotices() {
                 <Button component={Link} to={settingsLink("folders")} size="xs" variant="light"
                   color={folders.kind === "layout" ? "red" : "yellow"} mt="xs">
                   Fix in Settings
+                </Button>
+              </Alert>
+            ) : null },
+          // The one job worker is dead, or its job has not moved for hours:
+          // every import and stack after it waits while every page looks fine
+          // (backend.md finding 13). Self-hiding on a healthy worker.
+          { key: "worker", priority: NOTICE_PRIORITY.warning,
+            node: worker ? (
+              <Alert color="yellow" variant="light" title={worker.title} data-testid="worker-notice">
+                <Text size="sm">{worker.body}</Text>
+                <Button component={Link} to="/jobs" size="xs" variant="light" color="yellow" mt="xs">
+                  Open Jobs
                 </Button>
               </Alert>
             ) : null },
