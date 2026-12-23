@@ -231,6 +231,44 @@ def test_pre_drizzle_reject_stack_options_still_coerce(tmp_path):
     assert s.default_stack_options == old_payload  # survives verbatim
 
 
+def test_pre_m2_stack_options_load_with_both_new_options_off(tmp_path):
+    """A config, a per-target "Save as defaults" blob or an old run record written
+    before v0.515.0 carries neither ``background_model`` nor
+    ``learned_hot_pixel_map``. It must load unchanged and get both at today's
+    behaviour — the mesh sky model and no learned map — so an in-place upgrade
+    changes no picture until the owner picks the new ones (AGENTS.md §5/§9)."""
+    from seestack.stack.stacker import StackOptions
+    from webapp.schemas import coerce_stack_options, validate_stack_options
+    from webapp.walkaway import parse_saved_stack_defaults
+
+    old_payload = {"background_flatten": True, "background_mode": "luminance",
+                   "background_box_size": 192, "suppress_hot_pixels": True,
+                   "repair_sensor_defects": False}
+    validate_stack_options(old_payload)
+    opts = coerce_stack_options(old_payload)
+    assert opts.background_model == "mesh" and opts.learned_hot_pixel_map is False
+    assert opts.background_box_size == 192 and opts.background_mode == "luminance"
+
+    # The saved per-target blob goes through the same reader + coercion.
+    saved = parse_saved_stack_defaults(json.dumps(old_payload))
+    assert coerce_stack_options(saved).background_model == "mesh"
+
+    # An old run record's options_json rebuilds into today's dataclass.
+    assert StackOptions(**old_payload).learned_hot_pixel_map is False
+
+    _write_cfg(tmp_path, {"default_stack_options": old_payload})
+    s = SettingsStore(str(tmp_path)).get()
+    assert s.default_stack_options == old_payload  # survives verbatim
+
+    # The new values are accepted when chosen, and a bad one is refused.
+    validate_stack_options({"background_model": "plane", "learned_hot_pixel_map": True})
+    validate_stack_options({"background_model": "quadratic"})
+    import pytest
+
+    with pytest.raises(ValueError):
+        validate_stack_options({"background_model": "wiggly"})
+
+
 # --- the library may never be pointed inside incoming/ (AGENTS.md §10) --------
 #
 # Every destructive call in the app is correctly scoped to the library's own

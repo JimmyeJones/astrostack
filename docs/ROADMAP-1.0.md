@@ -103,8 +103,15 @@ confirm it finds the scope.
 1. **Replace the per-frame sky flatten** (128 px boxes, which erase 70–94 % of a big nebula)
    with a gentle per-frame model chosen from R4: a plane, or a learned flat. Do one gradient
    removal on the finished stack instead.
+   🔶 *Built, opt-in, awaiting his report/pick* (0.515.0): `background_model` = `plane` /
+   `quadratic` (default `mesh` = today). Synthetic finding: no automatic curvature pass on the
+   stack can tell a half-frame soft nebula from a vignette, so the plane is not paired with
+   one by default; separating the two needs R4's learned flat.
 2. **Hot-pixel map learned from his own subs**, repaired in the raw Bayer data before debayer.
    The repair code in `calibrate/defects.py` already exists.
+   🔶 *Built, opt-in, awaiting his report/pick* (0.515.0): `learned_hot_pixel_map`, cached per
+   target, refused when the subs did not move. One map per run today; per-temperature maps
+   wait for R3/R5.
 3. **The colour-blotch fix:** a sensor pattern learned from his lights, per temperature range
    if R3 says so, and subtracted before debayer.
 4. **Frame weighting that actually down-weights moonlit and hazy subs.**
