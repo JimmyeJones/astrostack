@@ -1,8 +1,9 @@
 """Downsampled linear proxy for live editor preview.
 
 Editing a 150 MP drizzled/mosaic FITS interactively would exhaust RAM, so the
-live preview always runs on a cached, decimated **linear** proxy (<=1500 px,
-~27 MB float32). Decimation is by striding — like ``render_stack_png`` — so NaN
+live preview always runs on a cached, decimated **linear** proxy (never more
+than 1500×1500 pixels, ~27 MB float32 — a canvas up to one S30 frame is kept
+whole, see :func:`proxy_step`). Decimation is by striding — like ``render_stack_png`` — so NaN
 (uncovered/mosaic gaps) is preserved for the NaN-aware ops. The full-res image is
 read once at build time and released; the cache is an ``.npy`` re-read with
 ``mmap_mode`` and copied per render. Geometry ops use ``proxy_scale`` to translate
@@ -19,8 +20,24 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-PROXY_VERSION = 1
-PROXY_MAX_PX = 1500
+#: 2 since v0.514.0: the stride rule below changed (an S30 single field is no
+#: longer halved), so a proxy cached under the old rule is rebuilt once.
+PROXY_VERSION = 2
+#: The longest side a canvas may have and still be previewed **whole**. 1920 is
+#: the S30's own frame width, so an ordinary single field previews at its full
+#: resolution (roadmap M3 item 4). Until v0.514.0 this was 1500 and every S30
+#: frame was strided by 2 to 960×540, point-sampled (audit 2026-11-26, editor §2
+#: item 5): a 1 px sharpen radius was invisible and the preview was grainier than
+#: the export.
+PROXY_MAX_PX = 1920
+#: …provided it also holds no more pixels than this — the largest proxy the old
+#: rule could ever build (1500×1500), so memory and render time stay bounded by
+#: what they always were. One S30 frame (1920×1080, 2.07 MP) fits.
+PROXY_MAX_AREA = 1500 * 1500
+#: The long side a canvas too big to keep whole is strided **down to** — the old
+#: rule, unchanged: every mosaic keeps exactly the stride (and the preview time)
+#: it always had (the owner's 3494×2470 canvas: 3).
+PROXY_STRIDE_PX = 1500
 _PROXY_DIRNAME = "edit_proxies"
 
 
@@ -109,10 +126,15 @@ def proxy_step(h: int, w: int, max_px: int = PROXY_MAX_PX) -> int:
     editor export, which needs the live preview's exact view of the picture to
     measure what the preview measured — strides it the same way rather than
     re-deriving the rule and drifting from it."""
-    longest = max(int(h), int(w))
-    if longest > max_px:
-        return int(np.ceil(longest / max_px))
-    return 1
+    h, w = int(h), int(w)
+    longest = max(h, w)
+    # ``max_px`` scales both caps, so a caller that asks for a smaller preview
+    # gets a proportionally smaller one by the same rule.
+    k = max_px / PROXY_MAX_PX
+    if longest <= max_px and h * w <= PROXY_MAX_AREA * k * k:
+        return 1
+    stride_px = PROXY_STRIDE_PX * k
+    return max(2, int(np.ceil(longest / stride_px)))
 
 
 def build_proxy(fits_path: str | Path, max_px: int = PROXY_MAX_PX) -> tuple[np.ndarray, float]:
