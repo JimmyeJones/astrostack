@@ -182,7 +182,11 @@ export function App() {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs" className="astro-nightsky-navbar">
-        <ScrollArea>
+        {/* `type="auto"`: the scrollbar shows whenever the list is taller than the
+            window. Mantine's default ("hover") hid it, so on a laptop-height
+            window (≤ ~880 px) Settings and Glossary sat below the fold with
+            nothing to say the list went on (full audit 2026-11-26, ux.md bug 2). */}
+        <ScrollArea type="auto" offsetScrollbars="y" data-testid="nav-scroll">
           {/* IA slice (d): the same destinations, under plain-language headings.
               Only "Extras" folds (the owner's choice, 2026-11-28); every other
               heading just makes the list scannable. */}
