@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type UpdatesStatus } from "../api/client";
+import { jobKindLabel } from "../routes/Jobs";
 import { ReportForClaude } from "./settings/ReportForClaude";
 
 const INSTALL_CMD = "sudo python3 scripts/update_agent.py --install";
@@ -83,6 +84,20 @@ export function updatesView(
   };
 }
 
+/** What an update or a rollback would stop, in one sentence, or `null` when
+ *  the job queue is empty. Pure, so it is tested without rendering. The update
+ *  stops the app; a stopped job is marked interrupted and does not start again
+ *  by itself (full audit 2026-11-26, backend.md #12). */
+export function interruptionNote(jobs: UpdatesStatus["jobs_in_progress"]): string | null {
+  if (!jobs || jobs.length === 0) return null;
+  const [first, ...rest] = jobs;
+  const name = jobKindLabel(first.kind) + (first.target ? ` (${first.target})` : "");
+  const what = first.state === "running" ? `“${name}” is still running` : `“${name}” is waiting to run`;
+  const more = rest.length ? `, and ${rest.length} more job${rest.length > 1 ? "s are" : " is"} waiting` : "";
+  return `${what}${more}. Updating or going back now stops ${jobs.length > 1 ? "them" : "it"}, `
+    + "and it won't start again by itself. Best to wait until the Jobs page is empty.";
+}
+
 /** Settings → Maintenance → App updates. */
 export function UpdatesCard() {
   const qc = useQueryClient();
@@ -127,9 +142,14 @@ export function UpdatesCard() {
   };
   const onError = (e: Error) => notifications.show({ color: "red", title: "Couldn't ask for that", message: e.message });
   const check = useMutation({ mutationFn: api.checkUpdates, onSuccess: onDone, onError });
-  const apply = useMutation({ mutationFn: (v: string) => api.applyUpdate(v), onSuccess: onDone, onError });
+  const apply = useMutation({
+    mutationFn: ({ v, force }: { v: string; force: boolean }) =>
+      force ? api.applyUpdate(v, true) : api.applyUpdate(v),
+    onSuccess: onDone, onError,
+  });
   const rollback = useMutation({
-    mutationFn: (restore: boolean) => api.rollbackUpdate(restore),
+    mutationFn: ({ restore, force }: { restore: boolean; force: boolean }) =>
+      force ? api.rollbackUpdate(restore, true) : api.rollbackUpdate(restore),
     onSuccess: (res) => { setRollbackOpen(false); setTyped(""); onDone(res); },
     onError,
   });
@@ -153,13 +173,17 @@ export function UpdatesCard() {
   const failed = !!last && !last.ok && restarting === null;
   const rb = st.rollback;
   const idle = view.kind === "ready";
+  const interrupts = interruptionNote(st.jobs_in_progress);
+  const force = interrupts !== null;
 
   const onUpdate = () => {
     if (window.confirm(
-      `Update to v${st.available?.version}?\n\nThe app stops for a few minutes while it backs up your `
+      `Update to v${st.available?.version}?\n\n`
+      + (interrupts ? `${interrupts}\n\n` : "")
+      + "The app stops for a few minutes while it backs up your "
       + "databases and settings and rebuilds. Your subs in incoming/ are not touched, and you can go "
       + "back with \"Go back\" on this card if anything looks wrong.",
-    )) apply.mutate(st.available!.version!);
+    )) apply.mutate({ v: st.available!.version!, force });
   };
 
   return (
@@ -203,11 +227,17 @@ export function UpdatesCard() {
           </Alert>
         )}
 
+        {idle && interrupts && (st.update_available || rb?.to_version) && (
+          <Alert color="yellow" variant="light" title="A job is still going">
+            <Text size="sm">{interrupts}</Text>
+          </Alert>
+        )}
+
         {idle && (
           <Group>
             {st.update_available && st.available?.version ? (
-              <Button onClick={onUpdate} loading={apply.isPending}>
-                Update to v{st.available.version}
+              <Button onClick={onUpdate} loading={apply.isPending} color={force ? "orange" : undefined}>
+                {force ? `Update to v${st.available.version} anyway` : `Update to v${st.available.version}`}
               </Button>
             ) : null}
             <Button variant={st.update_available ? "default" : "filled"} onClick={() => check.mutate()} loading={check.isPending}>
@@ -241,12 +271,13 @@ export function UpdatesCard() {
               The app restarts on v{rb?.to_version}. Your data stays as it is — that version can read it.
             </Text>
           )}
+          {interrupts && <Text size="sm" c="orange">{interrupts}</Text>}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => { setRollbackOpen(false); setTyped(""); }}>Cancel</Button>
             <Button color="red" loading={rollback.isPending}
               disabled={!!rb?.needs_restore_data && typed !== "RESTORE"}
-              onClick={() => rollback.mutate(!!rb?.needs_restore_data)}>
-              Go back
+              onClick={() => rollback.mutate({ restore: !!rb?.needs_restore_data, force })}>
+              {force ? "Go back anyway" : "Go back"}
             </Button>
           </Group>
         </Stack>

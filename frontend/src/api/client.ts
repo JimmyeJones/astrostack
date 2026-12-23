@@ -3826,6 +3826,11 @@ export interface UpdatesStatus {
     id: string | null; action: string | null; ok: boolean; message: string;
     finished_at: number; log_tail: string[];
   } | null;
+  /** The app's own running and queued jobs — what an update or a rollback
+   *  would stop (running first). Absent from an older server. */
+  jobs_in_progress?: {
+    id: string; kind: string; target: string | null; state: string; started_utc: string | null;
+  }[];
 }
 
 export const api = {
@@ -4630,14 +4635,19 @@ export const api = {
   // Both send a JSON body on purpose: it is the CSRF guard (see the router).
   checkUpdates: () =>
     req<{ id: string; action: string }>("/api/updates/check", { method: "POST", body: "{}" }),
-  applyUpdate: (version: string) =>
+  // ``force``: go ahead although jobs are running or queued (the server
+  // refuses with 409 otherwise, naming the job).
+  applyUpdate: (version: string, force = false) =>
     req<{ id: string; action: string }>("/api/updates/apply", {
-      method: "POST", body: JSON.stringify({ version }),
+      method: "POST", body: JSON.stringify(force ? { version, force: true } : { version }),
     }),
-  rollbackUpdate: (restoreData: boolean) =>
+  rollbackUpdate: (restoreData: boolean, force = false) =>
     req<{ id: string; action: string }>("/api/updates/rollback", {
       method: "POST",
-      body: JSON.stringify(restoreData ? { restore_data: true, confirm: "RESTORE" } : {}),
+      body: JSON.stringify({
+        ...(restoreData ? { restore_data: true, confirm: "RESTORE" } : {}),
+        ...(force ? { force: true } : {}),
+      }),
     }),
 
   // The owner-requested #903 repair: which flat pictures the app had finished

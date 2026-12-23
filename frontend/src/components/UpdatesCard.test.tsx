@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { UpdatesStatus } from "../api/client";
-import { UpdatesCard, updatesView } from "./UpdatesCard";
+import { interruptionNote, UpdatesCard, updatesView } from "./UpdatesCard";
 
 const NOW = 1_800_000_000;
 
@@ -120,5 +120,34 @@ describe("UpdatesCard", () => {
     expect(await screen.findByText("The update did not finish.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByText("ERROR: this clone has local edits")).toBeTruthy();
+  });
+
+  it("says what an update would stop and sends it only as 'Update anyway'", async () => {
+    vi.spyOn(client.api, "getUpdates").mockResolvedValue(status({
+      update_available: true, available: { version: "0.490.0" },
+      jobs_in_progress: [
+        { id: "j1", kind: "stack", target: "M 42", state: "running", started_utc: null },
+        { id: "j2", kind: "import", target: null, state: "queued", started_utc: null },
+      ],
+    }));
+    const apply = vi.spyOn(client.api, "applyUpdate").mockResolvedValue({ id: "r1", action: "update" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderCard();
+    expect(await screen.findByText(/is still running, and 1 more job is waiting/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Update to v0.490.0 anyway" }));
+    expect(confirm.mock.calls[0][0]).toMatch(/won't start again by itself/);
+    await waitFor(() => expect(apply).toHaveBeenCalledWith("0.490.0", true));
+  });
+});
+
+describe("interruptionNote", () => {
+  it("is null for an empty queue or an older server", () => {
+    expect(interruptionNote([])).toBeNull();
+    expect(interruptionNote(undefined)).toBeNull();
+  });
+
+  it("names the running job first", () => {
+    expect(interruptionNote([{ id: "a", kind: "stack", target: "M 31", state: "running", started_utc: null }]))
+      .toMatch(/^“.*\(M 31\)” is still running\. Updating or going back now stops it,/);
   });
 });

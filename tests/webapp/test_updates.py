@@ -168,3 +168,57 @@ def test_a_bodiless_or_form_post_cannot_start_anything(client, data_root, path) 
     r = client.post(path, data={"version": _newer()})
     assert r.status_code == 422
     assert not (q / "request.json").exists()
+
+
+# --- the update looks at the job queue (full audit 2026-11-26, backend.md #12) --
+#
+# deploy.sh stops the container; a running stack is marked interrupted and
+# nothing resumes it. So the page's update and rollback refuse while a job is
+# running or queued, name it, and go ahead only when the owner says so.
+
+@pytest.fixture
+def a_running_stack(client):
+    import threading
+
+    jm = client.app.state.job_manager
+    release, started = threading.Event(), threading.Event()
+
+    def body(job):
+        started.set()
+        release.wait(30)
+        return {"ok": True}
+
+    job = jm.submit("stack", body, target="M_42")
+    assert started.wait(10)
+    yield job
+    release.set()
+
+
+def test_update_and_rollback_refuse_while_a_job_runs_and_name_it(client, data_root, a_running_stack) -> None:
+    q = _helper(data_root, available={"version": _newer()},
+                rollback={"to_version": "0.480.0", "needs_restore_data": False})
+    st = client.get("/api/updates").json()
+    assert [(j["kind"], j["target"], j["state"]) for j in st["jobs_in_progress"]] == [
+        ("stack", "M_42", "running")]
+    for path, body in (("/api/updates/apply", {"version": _newer()}), ("/api/updates/rollback", {})):
+        r = client.post(path, json=body)
+        assert r.status_code == 409, (path, r.text)
+        assert "stack of M_42" in r.json()["detail"] and "running" in r.json()["detail"]
+        assert not (q / "request.json").exists()
+    # "Update anyway": the owner chose to stop it.
+    r = client.post("/api/updates/apply", json={"version": _newer(), "force": True})
+    assert r.status_code == 200
+    raw = json.loads((q / "request.json").read_text())
+    assert raw["action"] == "update" and "force" not in raw   # the helper never sees it
+
+
+def test_rollback_anyway_goes_ahead(client, data_root, a_running_stack) -> None:
+    q = _helper(data_root, rollback={"to_version": "0.480.0", "needs_restore_data": False})
+    r = client.post("/api/updates/rollback", json={"force": True})
+    assert r.status_code == 200
+    assert json.loads((q / "request.json").read_text())["action"] == "rollback"
+
+
+def test_an_idle_queue_reports_nothing_in_progress(client, data_root) -> None:
+    _helper(data_root)
+    assert client.get("/api/updates").json()["jobs_in_progress"] == []
