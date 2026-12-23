@@ -227,3 +227,123 @@ def test_too_few_skies_is_not_ready_however_many_targets(shared_sky_library, mon
     assert sp.ready(lib)
     monkeypatch.setattr(sp, "MIN_TARGETS", 7)  # 8 targets, but only 6 skies
     assert not sp.ready(lib)
+
+
+# --- v3: vignetting is fixed to the camera, but it is not a blotch ----------
+#
+# The full audit (2026-11-26, subsystems.md §2 defect 2) fed version 2 a library
+# with smooth colour-dependent vignetting (red -14 %, green -10 %, blue -7 % at
+# the corner), no blotches and a different sky level in every sub: ratio 213,
+# repeat_r 1.0 — "a colour pattern fixed to the camera" on every real OSC
+# camera. These subs carry exactly that, off-centre, multiplying sky and stars.
+
+_FALLOFF = {(0, 0): 0.14, (0, 1): 0.10, (1, 0): 0.10, (1, 1): 0.07}   # RGGB site -> corner loss
+
+
+def _falloff(h: int, w: int, loss: float) -> np.ndarray:
+    """A cos⁴-style falloff, ``1 / (1 + k ρ²)²``, losing ``loss`` at the far
+    corner, centred off the middle (an optical axis is never quite central).
+    Not a polynomial, so the diagnostic's surface fit cannot match it exactly."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    cx, cy = 0.53 * w, 0.47 * h
+    rho2 = ((xx - cx) ** 2 + (yy - cy) ** 2) / ((w - cx) ** 2 + (h - cy) ** 2)
+    k = (1.0 - loss) ** -0.5 - 1.0
+    return 1.0 / (1.0 + k * rho2) ** 2
+
+
+def _vignette() -> dict[tuple[int, int], np.ndarray]:
+    return {site: _falloff(H, W, loss) for site, loss in _FALLOFF.items()}
+
+
+def _library_v3(tmp_path, *, blotch_when_cold: bool):
+    from seestack.io.library import Library
+    from seestack.io.scanner import scan_and_organize
+
+    incoming = tmp_path / "incoming"
+    vig, blotch = _vignette(), _blotch()
+    sky_rng = np.random.default_rng(7)
+    for t in range(N_TARGETS):
+        d = incoming / f"NGC {7100 + t}_sub"
+        d.mkdir(parents=True)
+        for i in range(SUBS):
+            sky = float(sky_rng.uniform(700.0, 1800.0))     # moon, haze, altitude
+            data = make_star_field(width=W, height=H, n_stars=60, seed=1000 * t + 17,
+                                   noise_seed=1000 * t + i, sky_level=sky).astype(np.float64)
+            if blotch_when_cold and i % 2 == 0:
+                data[0::2, 0::2] += 120.0 * blotch[0::2, 0::2]
+            for (dy, dx), v in vig.items():
+                data[dy::2, dx::2] *= v[dy::2, dx::2]
+            write_seestar_fits(d / f"f{i:03d}.fit", width=W, height=H,
+                               data=np.clip(data, 0, 65535).astype(np.uint16),
+                               date_obs=f"2026-03-{10 + t:02d}T03:{i:02d}:00")
+    lib = Library.open_or_create(tmp_path / "library")
+    scan_and_organize(lib, incoming, copy_to_cache=False)
+    for entry in lib.list_targets():
+        proj = lib.open_target(entry.safe_name)
+        try:
+            for f in proj.iter_frames():
+                cold = int(Path(f.source_path).stem[1:]) % 2 == 0
+                proj.update_frame(f.id, accept=1, sensor_temp_c=-3.0 if cold else 27.0)
+        finally:
+            proj.close()
+        lib.refresh_target_stats(entry.safe_name)
+    return lib
+
+
+def _meets_the_fix_gate(row) -> bool:
+    """The colour-blotch fix's rule for acting on this diagnostic: "apply only
+    when repeat r >= 0.5 and ratio >= 2" (docs/IMPROVEMENTS.md, the ⭐ entry).
+    On these small synthetic frames with four skies a side, a library with no
+    pattern at all reads ratio ~1.1-1.4 and r up to ~0.35 — split noise — so it
+    is the gate, not a tighter bound, that says "no pattern"."""
+    return row["repeat_r"] >= 0.5 and row["ratio"] >= 2
+
+
+def test_plain_vignetting_is_not_read_as_a_camera_pattern(tmp_path):
+    lib = _library_v3(tmp_path, blotch_when_cold=False)
+    try:
+        result = sp.run(lib)
+    finally:
+        lib.close()
+    for row in (_row(result, "below 0 C"), _row(result, "25 C and up"), result["all_temperatures"]):
+        # Version 2 read this library as ratio > 100, repeat_r 1.0.
+        assert not _meets_the_fix_gate(row) and row["ratio"] < 2, row
+        # The vignetting is reported, as the smooth part, not lost.
+        assert row["smooth_repeat_r"] > 0.9 and row["smooth_pattern"] > row["pattern"], row
+    check_result_is_safe(result)
+
+
+def test_a_real_blotch_under_vignetting_is_found_and_only_when_cold(tmp_path):
+    lib = _library_v3(tmp_path, blotch_when_cold=True)
+    try:
+        result = sp.run(lib)
+    finally:
+        lib.close()
+    cold, warm = _row(result, "below 0 C"), _row(result, "25 C and up")
+    assert cold["repeat_r"] > 0.8 and cold["ratio"] > 3, cold
+    assert _meets_the_fix_gate(cold)
+    assert not _meets_the_fix_gate(warm) and warm["ratio"] < 2, warm
+
+
+@pytest.mark.parametrize("h, w", [(64, 96), (270, 480)])   # these tests' subs; a full S30 sub
+def test_the_smooth_surface_takes_vignetting_and_leaves_blotches(h, w):
+    """The fit itself, without files, on a binned sub: per colour, vignetting goes
+    into the smooth part almost whole, and most of a field of blotches stays out."""
+    from scipy.ndimage import gaussian_filter
+
+    vig = 1000.0 * _falloff(h, w, 0.14)
+    rng = np.random.default_rng(0)
+    field = gaussian_filter(rng.normal(size=(h, w)), h / 12)
+    blotches = 30.0 * field / field.std()
+    b = np.stack([vig + blotches, vig, vig], -1) + rng.normal(0, 3.0, (h, w, 3))
+    smooth = sp._smooth_surface(b)
+    # Vignetting is ~140 ADU at the corner; what the fit leaves (noise included)
+    # is under 1.5 % of it.
+    assert np.abs(gaussian_filter(b[..., 1] - smooth[..., 1], 3)).max() < 2.0
+    kept = (b[..., 0] - smooth[..., 0]) - (b[..., 1] - smooth[..., 1])
+    assert np.corrcoef(kept.ravel(), blotches.ravel())[0, 1] > 0.7
+    assert kept.std() > 0.6 * blotches.std()
+
+
+def test_version_3_so_it_runs_again():
+    assert sp.DIAGNOSTIC.version >= 3
