@@ -306,3 +306,88 @@ def test_only_the_three_newest_backup_copies_are_kept(nas) -> None:
     assert [f.exists() for f in olds] == [False, False, True, True]
     assert keep_me.exists()
     assert (nas.data / "incoming" / "M 42_sub" / "a.fit").read_text() == "sub"
+
+
+# ---- the tar backup carries what a restore needs (backend.md finding 17) ----
+
+def test_the_copy_backup_holds_the_calibration_registry_and_state_json_and_restores_whole(nas) -> None:
+    for rel, text in (("library/calibration/masters.json", '[{"id": 1}]'),
+                      ("state/my_map.json", "{}"),
+                      ("state/updater/request.json", '{"action": "update"}'),
+                      ("library/targets/M_42/output/master.json", "{}")):
+        (nas.data / rel).parent.mkdir(parents=True, exist_ok=True)
+        (nas.data / rel).write_text(text)
+    r = nas.run(zfs=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+    backup = Path((nas.state / "last-backup").read_text().strip())
+    with tarfile.open(backup) as tf:
+        names = set(tf.getnames())
+    assert {"library/library.sqlite", "state/config.json",
+            "library/calibration/masters.json", "state/my_map.json"} <= names
+    assert not any(n.startswith(("incoming", "state/updater")) for n in names)
+    assert "library/targets/M_42/output/master.json" not in names
+
+    # restore-data.sh takes back exactly that set (the two expressions agree).
+    (nas.data / "library" / "calibration" / "masters.json").write_text("[]")
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "lib" / "restore-data.sh"),
+                        str(nas.data), str(backup)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert f"Restored {len(names)} files" in r.stdout
+    assert (nas.data / "library" / "calibration" / "masters.json").read_text() == '[{"id": 1}]'
+
+
+def _sqlite(p: Path, user_version: int) -> None:
+    import sqlite3
+
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.unlink(missing_ok=True)
+    conn = sqlite3.connect(p)
+    conn.execute(f"PRAGMA user_version = {int(user_version)}")
+    conn.execute("CREATE TABLE t (x)")
+    conn.commit()
+    conn.close()
+
+
+def _rollback(nas, *args: str) -> subprocess.CompletedProcess:
+    for rel in ("scripts/rollback.sh", "scripts/lib/restore-data.sh"):
+        shutil.copy2(ROOT / rel, nas.clone / rel)
+    nas.log.write_text("")
+    env = {k: v for k, v in os.environ.items() if k != "SUDO_USER"}
+    env.update(PATH=f"{nas.stubs}:{env['PATH']}", STUB_LOG=str(nas.log), STUB_DIR=str(nas.stubs),
+               STUB_DATA=str(nas.data), ASTROSTACK_DEPLOY_STATE=str(nas.state))
+    return subprocess.run(["bash", str(nas.clone / "scripts" / "rollback.sh"), *args],
+                          cwd=nas.clone, env=env, capture_output=True, text=True, timeout=120)
+
+
+def test_rollback_further_back_than_the_backup_refuses_before_stopping_the_app(nas, tmp_path) -> None:
+    """`rollback.sh <older tag> --restore-data` always restores the LAST deploy's
+    backup. Going back to a version older than the one that made it would put back
+    databases that version cannot open."""
+    _sqlite(nas.data / "library" / "library.sqlite", 5)
+    _sqlite(nas.data / "library" / "targets" / "M_42" / "project.sqlite", 22)
+    assert nas.run(zfs=False).returncode == 0
+    # An older release whose target databases are format 21.
+    wt = tmp_path / "older"
+    _git(nas.clone, "worktree", "add", "-q", "--detach", str(wt), "v0.1.0")
+    (wt / "seestack" / "io" / "project.py").write_text("SCHEMA_VERSION = 21\n")
+    _commit(wt, "0.0.9")
+    _git(wt, "tag", "v0.0.9")
+    _git(nas.clone, "worktree", "remove", "--force", str(wt))
+    before = (nas.data / "library" / "targets" / "M_42" / "project.sqlite").read_bytes()
+
+    r = _rollback(nas, "--yes", "--restore-data", "v0.0.9")
+
+    assert r.returncode != 0, r.stdout
+    assert "made by a newer version" in r.stderr and "still running" in r.stderr
+    assert not any(" stop" in c for c in nas.calls()), nas.calls()     # never stopped
+    assert (nas.data / "library" / "targets" / "M_42" / "project.sqlite").read_bytes() == before
+    assert _git(nas.clone, "rev-parse", "HEAD") == nas.v020
+
+
+def test_rollback_with_restore_says_to_rescan_and_check_history(nas) -> None:
+    _sqlite(nas.data / "library" / "library.sqlite", 5)
+    assert nas.run(zfs=False).returncode == 0
+    r = _rollback(nas, "--yes", "--restore-data", "v0.1.0")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "re-scan and check History" in r.stdout
+    assert _git(nas.clone, "rev-parse", "HEAD") == nas.v010

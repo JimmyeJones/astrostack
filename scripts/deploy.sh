@@ -141,9 +141,13 @@ if [ -n "$DATASET" ]; then
   fi
 fi
 if [ -z "$SNAP" ]; then
-  # Not a dataset of its own: back up what an upgrade can change — the databases and settings.
+  # Not a dataset of its own: back up what an upgrade can change — the databases,
+  # the settings, the calibration registry and the app's other state/*.json (never
+  # the update helper's own queue in state/updater/). BACKUP-FILES: the same
+  # expression as scripts/lib/restore-data.sh, which restores exactly this set.
   BK="$STATE_DIR/backup-pre-v$NEW_VER-$STAMP.tar.gz"
-  ( cd "$ASTRO_DATA" && find library state \( -name '*.sqlite*' -o -name 'config.json' \) -print0 \
+  ( cd "$ASTRO_DATA" && find library state -path state/updater -prune -o -type f \( -name '*.sqlite*' -o -name 'config.json' \
+          -o -path library/calibration/masters.json -o -path 'state/*.json' \) -print0 \
       | tar --null -czf "$BK" --files-from=- )
   N="$(tar tzf "$BK" | wc -l)"; [ "$N" -gt 0 ] || die "backup came out empty — NOT deploying."
   echo "Backup: $BK ($N files)"; SNAP="$BK"

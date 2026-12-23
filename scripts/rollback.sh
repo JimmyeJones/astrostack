@@ -50,6 +50,11 @@ if [ "$NEEDS_DATA" = 1 ] && [ "$RESTORE" != 1 ]; then
 fi
 if [ "$RESTORE" = 1 ]; then
   [ -n "$BACKUP" ] || die "no backup recorded by deploy.sh."
+  # The backup is always the LAST deploy's; going back further than the version
+  # that made it would restore databases this target can't open. Refused while
+  # the app is still running, so nothing has changed yet.
+  bash scripts/lib/restore-data.sh --check "$ASTRO_DATA" "$BACKUP" "$(schema "$TARGET")" "$(lschema "$TARGET")" \
+    || die "not going back — the app is still running, nothing was changed."
   if [ "$YES" != 1 ]; then
     read -r -p "Restore $BACKUP? Anything the app wrote since then is lost. Type RESTORE: " ok; [ "$ok" = RESTORE ] || die "cancelled."
   fi
@@ -57,7 +62,7 @@ fi
 
 "${COMPOSE[@]}" stop
 if [ "$RESTORE" = 1 ]; then
-  bash scripts/lib/restore-data.sh "$ASTRO_DATA" "$BACKUP" || die "restore failed — the app is stopped. Start it again with: ${COMPOSE[*]} up -d"
+  bash scripts/lib/restore-data.sh "$ASTRO_DATA" "$BACKUP" "$(schema "$TARGET")" "$(lschema "$TARGET")" || die "restore failed — the app is stopped. Start it again with: ${COMPOSE[*]} up -d"
 fi
 g -c advice.detachedHead=false checkout --quiet --detach "$TARGET"
 "${COMPOSE[@]}" up -d --build
