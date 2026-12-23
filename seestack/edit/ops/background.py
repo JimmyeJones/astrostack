@@ -68,6 +68,27 @@ def _subtract(rgb: np.ndarray, params: dict, ctx: EditContext) -> np.ndarray:
 def _final_gradient(rgb: np.ndarray, params: dict, ctx: EditContext) -> np.ndarray:
     from seestack.bg.final_gradient import FinalGradientOptions, remove_final_gradient
 
+    if bool(params.get("dark_sky_anchor", False)):
+        # The finished look on a nebula-filled frame: fit the gradient through the
+        # real sky only — a lower envelope of tile medians, per channel — instead
+        # of through everything the object mask misses, which on such a frame is
+        # mostly faint nebula (audit 2026-11-26, editor §2 item 2; measured in
+        # ``finished_look.sky_envelope``). The surface is a whole-picture fit, so
+        # it goes through ``ctx.fit``; it is resolution-free, so a preview and its
+        # export subtract the same one. Nothing else of the shipped fit runs.
+        from seestack.edit.finished_look import (
+            DARK_TILE_PX,
+            sky_envelope,
+            subtract_sky_envelope,
+        )
+
+        src = rgb
+        env = ctx.fit("sky_envelope",
+                      lambda: sky_envelope(src, ctx.scaled_px(DARK_TILE_PX)))
+        if env is None:
+            raise RuntimeError("gradient fit failed: too little sky to anchor on")
+        return subtract_sky_envelope(rgb, env)
+
     opts = FinalGradientOptions(
         enabled=True,
         mode=str(params.get("mode", "luminance")),
@@ -171,6 +192,13 @@ register(OpSpec(
                        "light pollution tints one side of the frame differently, and "
                        "without this the sky ends up green on one side and magenta on "
                        "the other. Off = flatten brightness only."),
+        EditParam("dark_sky_anchor", "Fit through the real sky only", "bool",
+                  default=False, group="advanced",
+                  help="Fit the gradient only through the darkest patches of real "
+                       "sky, colour by colour, instead of everything the object "
+                       "mask misses. For a frame that is mostly nebula, where the "
+                       "ordinary fit mistakes faint nebula for sky and turns the "
+                       "real sky teal. Off = as before."),
     ],
 ))
 

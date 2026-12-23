@@ -83,6 +83,20 @@ _UNSCALED_BY_DESIGN: dict[str, str] = {
         "step 2 at 0.25x 0.00185 vs 0.00182. Scaling sigma by proxy_scale "
         "over-blurs the preview 2-3x (0.00184 / 0.00064 / 0.00095 on the same "
         "three). Pinned by test_resize_shrink_averages_the_sky_noise_away.",
+
+    "seestack/edit/finished_look.py::_star_gains::maximum_filter(5)":
+        "A local-maximum test (is this pixel the brightest of its 5x5 "
+        "neighbours?) that finds star peaks for a *cue*, not a render: the "
+        "nebula test's rough white balance, read off the median colour of the "
+        "brightest few hundred peaks. A peak is a peak at any stride; the "
+        "verdict it feeds is pinned identical at proxy steps 1 and 2, with and "
+        "without mosaic gaps, by tests/test_finished_look.py::test_nebula_detector.",
+
+    "seestack/edit/look_metrics.py::star_peaks::maximum_filter(5)":
+        "The same local-maximum test, inside a *report metric* on a finished "
+        "display image (the share of star peaks burnt to white). It never "
+        "touches a picture the owner sees, and both looks it compares are "
+        "measured at one resolution.",
 }
 
 

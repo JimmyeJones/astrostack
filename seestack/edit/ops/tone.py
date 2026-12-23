@@ -40,6 +40,26 @@ def _stretch(rgb: np.ndarray, params: dict, ctx: EditContext) -> np.ndarray:
     # cut out of. `ctx.fit` hands back the whole-image measurement when the caller
     # supplied one, and is a plain self-measurement otherwise (byte-for-byte the
     # historical stretch, pinned by a test).
+    if mode == "stf" and bool(params.get("linked", False)):
+        # The finished look's linked, dark-sky-anchored stretch (one black point
+        # and one midtone for R, G and B; see ``seestack.edit.finished_look``).
+        # Its anchor is a whole-picture measurement too, so it goes through
+        # ``ctx.fit`` under its own name; the tile side is a full-resolution
+        # length, so a decimated proxy reads the same patches of sky as the
+        # export does.
+        from seestack.edit.finished_look import (
+            DARK_TILE_PX,
+            linked_stf,
+            measure_dark_sky,
+        )
+
+        dark = ctx.fit("linked_sky",
+                       lambda: measure_dark_sky(src, ctx.scaled_px(DARK_TILE_PX)))
+        out = linked_stf(src, target_bg=float(params.get("target_bg", 0.20)),
+                         highlight_protect=highlights, stats=dark)
+        out = as_rgb(out).copy()
+        out[~finite_mask(src)] = np.nan
+        return out
     stats = ctx.fit("stretch_stats", lambda: measure_stretch_stats(src))
     if mode == "stf":
         out = autostretch(src, target_bg=float(params.get("target_bg", 0.20)),
@@ -455,6 +475,14 @@ register(OpSpec(
                        "core keeps its detail instead of washing out to flat white. "
                        "Your sky stays exactly where it is; on a very bright core the "
                        "midtones dim a little to make room for it. 0 = as before."),
+        EditParam("linked", "Linked colour (anchored on dark sky)", "bool",
+                  default=False, group="advanced", depends_on="mode=stf",
+                  help="Stretch red, green and blue together, anchored on the "
+                       "darkest patches of real sky instead of each colour's "
+                       "average. Keeps a frame-filling nebula red and the sky "
+                       "neutral, and \"Hold back highlights\" then holds the three "
+                       "colours back together, so stars keep their colour. Off = "
+                       "the original per-colour stretch."),
     ],
 ))
 
